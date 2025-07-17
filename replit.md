@@ -111,7 +111,23 @@ Preferred communication style: Simple, everyday language.
 5. **In-memory Processing**: Avoided persistent storage to reduce complexity and deployment requirements
 
 ### Limitations and Trade-offs
-- **Data Persistence**: No database means data is lost on session end
-- **Concurrency**: Single-user application without multi-tenant support
-- **Scalability**: Limited by in-memory processing for large datasets
-- **Real-time Updates**: No real-time collaboration features
+- **Data Persistence**: PostgreSQL database provides persistent storage for teams, schedules, and data
+- **Concurrency**: Multi-team support with database-backed persistence
+- **Scalability**: Suitable for small to medium teams with database optimization
+- **Real-time Updates**: Session-based updates within teams
+
+## Recent Changes: Latest modifications with dates
+
+### July 17, 2025
+- **Fixed scheduling display issue**: Removed conflicting DataFrame styling that was preventing start times from displaying properly
+- **Improved workload balancing**: Added randomization and assignment tracking to distribute shifts more evenly among team members
+- **Enhanced time format support**: Added 12-hour AM/PM format conversion with configurable option in config.py
+- **Added comprehensive scheduling rules system**: Created SchedulingRules class with support for:
+  - Daily limits (max shifts per day, max hours per day)
+  - Weekly limits (max weekly hours, max consecutive days)
+  - Break requirements (minimum time between shifts)
+  - Overtime thresholds and coverage requirements
+  - File upload support for custom rules
+- **Improved shifts file format support**: Enhanced data processor to handle user's specific format with Job/Position columns and days as columns containing time ranges
+- **Removed Required_People constraint**: Simplified system to assign one person per shift as requested
+- **Fixed time parsing**: Properly extracts and displays both start and end times in separate columns for easy copying to existing scheduling software

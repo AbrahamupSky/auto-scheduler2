@@ -446,18 +446,7 @@ def view_schedule_page():
     # Display schedule in grid format
     st.subheader("Weekly Schedule Grid")
     
-    # Debug: Print what's actually in the schedule DataFrame
-    st.write("**Debug: Schedule DataFrame structure:**")
-    st.write(f"Columns: {schedule_df.columns.tolist()}")
-    st.write(f"Shape: {schedule_df.shape}")
-    
-    # Show a sample of the data to debug
-    st.write("**Debug: Sample data (first 3 rows, first 6 columns):**")
-    sample_data = schedule_df.iloc[:3, :6]
-    st.dataframe(sample_data, use_container_width=True)
-    
-    # Display the full schedule without styling
-    st.write("**Full Schedule:**")
+    # Display the schedule
     st.dataframe(schedule_df, use_container_width=True)
     
     # Add explanation

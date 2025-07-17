@@ -61,26 +61,8 @@ class TeamScheduler:
                     if assignment:
                         # Parse the assignment to extract start and end times
                         start_time, end_time = self._parse_assignment_times(assignment)
-                        print(f"DEBUG: Person {person}, Assignment: {assignment}")
-                        print(f"DEBUG: Parsed start: {start_time}, end: {end_time}")
-                        print(f"DEBUG: Setting {start_col} = {start_time}")
-                        print(f"DEBUG: Setting {end_col} = {end_time}")
                         schedule.loc[person, start_col] = start_time
                         schedule.loc[person, end_col] = end_time
-                        print(f"DEBUG: After assignment - Start: {schedule.loc[person, start_col]}, End: {schedule.loc[person, end_col]}")
-                        print("---")
-            
-            # Debug: Print final schedule structure
-            print("DEBUG: Final schedule structure:")
-            print(f"Columns: {schedule.columns.tolist()}")
-            print(f"Index: {schedule.index.tolist()}")
-            
-            # Check a few specific values
-            for person in schedule.index[:3]:  # Check first 3 people
-                for col in schedule.columns[:4]:  # Check first 4 columns
-                    val = schedule.loc[person, col]
-                    if pd.notna(val) and val != "":
-                        print(f"DEBUG: schedule[{person}][{col}] = '{val}'")
             
             return schedule
             
@@ -277,19 +259,14 @@ class TeamScheduler:
         assignments = assignment.split(';')
         first_assignment = assignments[0].strip()
         
-        print(f"DEBUG: Parsing assignment: '{first_assignment}'")
-        
         # Extract time from format like "FOH - Leadership (06:00-15:00)"
         if '(' in first_assignment and ')' in first_assignment:
             time_part = first_assignment.split('(')[1].split(')')[0]
-            print(f"DEBUG: Time part found: '{time_part}'")
             
             if '-' in time_part:
                 start_time, end_time = time_part.split('-')
                 start_time = start_time.strip()
                 end_time = end_time.strip()
-                
-                print(f"DEBUG: Raw times - start: '{start_time}', end: '{end_time}'")
                 
                 # Convert to preferred time format
                 from config import TIME_FORMAT_12_HOUR
@@ -300,11 +277,8 @@ class TeamScheduler:
                     start_time_formatted = start_time
                     end_time_formatted = end_time
                 
-                print(f"DEBUG: Formatted times - start: '{start_time_formatted}', end: '{end_time_formatted}'")
-                
                 return start_time_formatted, end_time_formatted
         
-        print(f"DEBUG: No time found in assignment")
         return "", ""
     
     def _convert_to_12_hour(self, time_24h):
