@@ -30,6 +30,12 @@ class DataProcessor:
             if 'Name' not in df.columns:
                 raise ValueError("Missing required 'Name' column")
             
+            # Check for Job and Position columns for qualification checking
+            if 'Job' not in df.columns:
+                df['Job'] = ''  # Add empty job column if missing
+            if 'Position' not in df.columns:
+                df['Position'] = ''  # Add empty position column if missing
+            
             # Ensure day columns exist
             days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
             for day in days:
@@ -135,14 +141,41 @@ class DataProcessor:
     
     def get_job_capabilities(self, availability_df):
         """Extract job capabilities from availability data"""
-        # This would typically be in a separate column or file
-        # For now, we'll assume all people can do all jobs
         capabilities = {}
         
-        for person in availability_df['Name'].unique():
-            capabilities[person] = ['General']  # Default capability
+        for _, row in availability_df.iterrows():
+            name = row['Name']
+            job_info = row.get('Job', '')
+            
+            # Parse job capabilities from job column
+            if job_info:
+                # Handle comma-separated jobs like "FOH, BOH"
+                jobs = [job.strip() for job in str(job_info).split(',')]
+                capabilities[name] = jobs
+            else:
+                capabilities[name] = ['General']  # Default capability
         
         return capabilities
+    
+    def get_position_qualifications(self, availability_df):
+        """Extract position qualifications from availability data"""
+        qualifications = {}
+        
+        for _, row in availability_df.iterrows():
+            name = row['Name']
+            position = row.get('Position', '').strip()
+            qualifications[name] = position
+        
+        return qualifications
+    
+    def check_leadership_qualification(self, person_name, availability_df):
+        """Check if a person is qualified for leadership shifts"""
+        for _, row in availability_df.iterrows():
+            if row['Name'] == person_name:
+                position = row.get('Position', '').strip()
+                # Only Directors and Team Leaders can work leadership shifts
+                return position in ['Director', 'Team Leader']
+        return False
     
     def parse_availability_time(self, time_str):
         """Parse availability time string into structured format"""

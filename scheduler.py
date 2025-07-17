@@ -17,8 +17,9 @@ class TeamScheduler:
         # Parse availability data
         self.parsed_availability = self._parse_availability_data()
         
-        # Get job capabilities
+        # Get job capabilities and position qualifications
         self.job_capabilities = self.processor.get_job_capabilities(availability_data)
+        self.position_qualifications = self.processor.get_position_qualifications(availability_data)
     
     def generate_schedule(self, start_date, end_date, optimization_priority, allow_overtime):
         """Generate optimized schedule for the given date range"""
@@ -144,13 +145,26 @@ class TeamScheduler:
                 # Check if person can do this job type
                 if person in self.job_capabilities:
                     if shift['Job_Type'] in self.job_capabilities[person] or 'General' in self.job_capabilities[person]:
-                        # Check for conflicts with irregular events
-                        if not self._has_irregular_conflict(person, date, shift):
-                            # Check for conflicts with current assignments
-                            if not self._has_assignment_conflict(person, shift, current_assignments):
-                                available_people.append(person)
+                        # Check position qualification for Leadership shifts
+                        if self._check_position_qualification(person, shift):
+                            # Check for conflicts with irregular events
+                            if not self._has_irregular_conflict(person, date, shift):
+                                # Check for conflicts with current assignments
+                                if not self._has_assignment_conflict(person, shift, current_assignments):
+                                    available_people.append(person)
         
         return available_people
+    
+    def _check_position_qualification(self, person, shift):
+        """Check if person has the required position qualification for the shift"""
+        # Check if this is a Leadership shift
+        if 'Leadership' in shift['Job_Type']:
+            # Only Directors and Team Leaders can work leadership shifts
+            position = self.position_qualifications.get(person, '')
+            return position in ['Director', 'Team Leader']
+        
+        # For non-leadership shifts, all positions are qualified
+        return True
     
     def _has_irregular_conflict(self, person, date, shift):
         """Check if person has irregular event conflict"""
