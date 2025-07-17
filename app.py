@@ -412,7 +412,17 @@ def view_schedule_page():
     
     # Display schedule in grid format
     st.subheader("Weekly Schedule Grid")
-    st.dataframe(schedule_df, use_container_width=True)
+    
+    # Style the dataframe to better show the start/end columns
+    if not schedule_df.empty:
+        # Apply styling to make it easier to read
+        styled_df = schedule_df.style.apply(lambda x: ['background-color: #f0f0f0' if 'Start' in x.name else '' for _ in x], axis=0)
+        st.dataframe(styled_df, use_container_width=True)
+        
+        # Add explanation
+        st.info("📋 Schedule format: Each day has two columns - 'Start' time and 'End' time. Empty cells mean no shift assigned.")
+    else:
+        st.dataframe(schedule_df, use_container_width=True)
     
     # Schedule statistics
     st.markdown("---")
@@ -420,8 +430,13 @@ def view_schedule_page():
     
     col1, col2, col3 = st.columns(3)
     
+    # Count assignments from start columns
+    start_columns = [col for col in schedule_df.columns if col.endswith(' Start')]
+    total_shifts = 0
+    for col in start_columns:
+        total_shifts += schedule_df[col].notna().sum()
+    
     with col1:
-        total_shifts = schedule_df.notna().sum().sum()
         st.metric("Total Shifts Assigned", total_shifts)
     
     with col2:
@@ -429,7 +444,7 @@ def view_schedule_page():
         st.metric("Active Employees", active_employees)
     
     with col3:
-        days_covered = len(schedule_df.columns)
+        days_covered = len(start_columns)
         st.metric("Days Covered", days_covered)
     
     # Conflict detection
@@ -520,13 +535,32 @@ def detect_conflicts(schedule_df):
 
 def generate_stats_data(schedule_df):
     """Generate statistics data for export"""
+    # Calculate statistics for start/end column format
+    start_columns = [col for col in schedule_df.columns if col.endswith(' Start')]
+    
+    total_assignments = 0
+    for col in start_columns:
+        total_assignments += schedule_df[col].notna().sum()
+    
+    people_scheduled = 0
+    for person in schedule_df.index:
+        has_assignment = False
+        for col in start_columns:
+            if pd.notna(schedule_df.loc[person, col]) and schedule_df.loc[person, col] != "":
+                has_assignment = True
+                break
+        if has_assignment:
+            people_scheduled += 1
+    
+    avg_shifts = total_assignments / len(schedule_df.index) if len(schedule_df.index) > 0 else 0
+    
     stats = {
         'Metric': ['Total Shifts', 'Active Employees', 'Days Covered', 'Average Shifts per Employee'],
         'Value': [
-            schedule_df.notna().sum().sum(),
-            len(schedule_df.index),
-            len(schedule_df.columns),
-            schedule_df.notna().sum(axis=1).mean()
+            total_assignments,
+            people_scheduled,
+            len(start_columns),
+            avg_shifts
         ]
     }
     

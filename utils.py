@@ -32,17 +32,31 @@ def export_to_csv(schedule_df, include_stats=True):
     if include_stats:
         output.write('\n\n--- Schedule Statistics ---\n')
         
-        # Calculate statistics
-        total_assignments = schedule_df.notna().sum().sum()
-        people_scheduled = (schedule_df.notna().sum(axis=1) > 0).sum()
-        days_covered = len(schedule_df.columns)
+        # Calculate statistics for start/end column format
+        start_columns = [col for col in schedule_df.columns if col.endswith(' Start')]
+        
+        total_assignments = 0
+        for col in start_columns:
+            total_assignments += schedule_df[col].notna().sum()
+        
+        people_scheduled = 0
+        for person in schedule_df.index:
+            has_assignment = False
+            for col in start_columns:
+                if pd.notna(schedule_df.loc[person, col]) and schedule_df.loc[person, col] != "":
+                    has_assignment = True
+                    break
+            if has_assignment:
+                people_scheduled += 1
+        
+        days_covered = len(start_columns)
         
         output.write(f'Total Assignments: {total_assignments}\n')
         output.write(f'People Scheduled: {people_scheduled}\n')
         output.write(f'Days Covered: {days_covered}\n')
         
         if people_scheduled > 0:
-            avg_shifts = schedule_df.notna().sum(axis=1).mean()
+            avg_shifts = total_assignments / len(schedule_df.index)
             output.write(f'Average Shifts per Person: {avg_shifts:.2f}\n')
     
     return output.getvalue()

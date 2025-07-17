@@ -25,16 +25,24 @@ class TeamScheduler:
             # Generate date range
             date_range = pd.date_range(start=start_date, end=end_date, freq='D')
             
+            # Create column names with start and end times for each day
+            columns = []
+            for date in date_range:
+                day_name = date.strftime('%A %m/%d')
+                columns.extend([f"{day_name} Start", f"{day_name} End"])
+            
             # Initialize schedule dataframe
             schedule = pd.DataFrame(
                 index=self.availability_data['Name'].unique(),
-                columns=[date.strftime('%A %m/%d') for date in date_range]
+                columns=columns
             )
             
             # Process each day
             for date in date_range:
                 day_name = date.strftime('%A')
                 date_str = date.strftime('%A %m/%d')
+                start_col = f"{date_str} Start"
+                end_col = f"{date_str} End"
                 
                 # Get shifts for this day
                 day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
@@ -47,9 +55,13 @@ class TeamScheduler:
                     allow_overtime
                 )
                 
-                # Update schedule
+                # Update schedule with start and end times
                 for person, assignment in day_assignments.items():
-                    schedule.loc[person, date_str] = assignment
+                    if assignment:
+                        # Parse the assignment to extract start and end times
+                        start_time, end_time = self._parse_assignment_times(assignment)
+                        schedule.loc[person, start_col] = start_time
+                        schedule.loc[person, end_col] = end_time
             
             return schedule
             
@@ -223,13 +235,48 @@ class TeamScheduler:
         # Simple overlap check - in real implementation, parse actual times
         return False
     
+    def _parse_assignment_times(self, assignment):
+        """Parse assignment string to extract start and end times"""
+        if not assignment or pd.isna(assignment):
+            return "", ""
+        
+        # Handle multiple assignments separated by semicolon
+        assignments = assignment.split(';')
+        first_assignment = assignments[0].strip()
+        
+        # Extract time from format like "Opening (8:00-16:00)"
+        if '(' in first_assignment and ')' in first_assignment:
+            time_part = first_assignment.split('(')[1].split(')')[0]
+            if '-' in time_part:
+                start_time, end_time = time_part.split('-')
+                return start_time.strip(), end_time.strip()
+        
+        return "", ""
+    
     def get_schedule_statistics(self, schedule):
         """Generate statistics for the schedule"""
+        # Count non-empty start times to get assignments
+        start_columns = [col for col in schedule.columns if col.endswith(' Start')]
+        
+        total_assignments = 0
+        for col in start_columns:
+            total_assignments += schedule[col].notna().sum()
+        
+        people_scheduled = 0
+        for person in schedule.index:
+            has_assignment = False
+            for col in start_columns:
+                if pd.notna(schedule.loc[person, col]) and schedule.loc[person, col] != "":
+                    has_assignment = True
+                    break
+            if has_assignment:
+                people_scheduled += 1
+        
         stats = {
-            'total_assignments': schedule.notna().sum().sum(),
-            'people_scheduled': (schedule.notna().sum(axis=1) > 0).sum(),
-            'days_covered': len(schedule.columns),
-            'average_shifts_per_person': schedule.notna().sum(axis=1).mean()
+            'total_assignments': total_assignments,
+            'people_scheduled': people_scheduled,
+            'days_covered': len(start_columns),
+            'average_shifts_per_person': total_assignments / len(schedule.index) if len(schedule.index) > 0 else 0
         }
         
         return stats
