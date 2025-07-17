@@ -446,16 +446,22 @@ def view_schedule_page():
     # Display schedule in grid format
     st.subheader("Weekly Schedule Grid")
     
-    # Style the dataframe to better show the start/end columns
-    if not schedule_df.empty:
-        # Apply styling to make it easier to read
-        styled_df = schedule_df.style.apply(lambda x: ['background-color: #f0f0f0' if 'Start' in x.name else '' for _ in x], axis=0)
-        st.dataframe(styled_df, use_container_width=True)
-        
-        # Add explanation
-        st.info("📋 Schedule format: Each day has two columns - 'Start' time and 'End' time. Empty cells mean no shift assigned.")
-    else:
-        st.dataframe(schedule_df, use_container_width=True)
+    # Debug: Print what's actually in the schedule DataFrame
+    st.write("**Debug: Schedule DataFrame structure:**")
+    st.write(f"Columns: {schedule_df.columns.tolist()}")
+    st.write(f"Shape: {schedule_df.shape}")
+    
+    # Show a sample of the data to debug
+    st.write("**Debug: Sample data (first 3 rows, first 6 columns):**")
+    sample_data = schedule_df.iloc[:3, :6]
+    st.dataframe(sample_data, use_container_width=True)
+    
+    # Display the full schedule without styling
+    st.write("**Full Schedule:**")
+    st.dataframe(schedule_df, use_container_width=True)
+    
+    # Add explanation
+    st.info("📋 Schedule format: Each day has two columns - 'Start' time and 'End' time. Empty cells mean no shift assigned.")
     
     # Schedule statistics
     st.markdown("---")
