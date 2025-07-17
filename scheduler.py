@@ -91,13 +91,19 @@ class TeamScheduler:
         # Sort shifts by priority (start time, required people, etc.)
         day_shifts = day_shifts.sort_values('Start_Time')
         
+        print(f"DEBUG: Processing {len(day_shifts)} shifts for {date.strftime('%A')}")
+        
         for _, shift in day_shifts.iterrows():
+            print(f"DEBUG: Processing shift: {shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})")
+            
             # Find available people for this shift
             available_people = self._find_available_people(
                 shift, 
                 date, 
                 assignments
             )
+            
+            print(f"DEBUG: Available people for this shift: {available_people}")
             
             # Select best candidates based on optimization priority
             selected_people = self._select_best_candidates(
@@ -106,6 +112,8 @@ class TeamScheduler:
                 optimization_priority,
                 allow_overtime
             )
+            
+            print(f"DEBUG: Selected people: {selected_people}")
             
             # Assign the shift
             shift_assignment = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
@@ -116,6 +124,7 @@ class TeamScheduler:
                 else:
                     assignments[person] = shift_assignment
         
+        print(f"DEBUG: Final assignments: {assignments}")
         return assignments
     
     def _find_available_people(self, shift, date, current_assignments):
