@@ -131,3 +131,10 @@ Preferred communication style: Simple, everyday language.
 - **Improved shifts file format support**: Enhanced data processor to handle user's specific format with Job/Position columns and days as columns containing time ranges
 - **Removed Required_People constraint**: Simplified system to assign one person per shift as requested
 - **Fixed time parsing**: Properly extracts and displays both start and end times in separate columns for easy copying to existing scheduling software
+- **Enhanced irregular events system**: Added robust group-based event creation supporting:
+  - Individual person selection
+  - Job type groups (e.g., "all FOH staff")
+  - Position groups (e.g., "all Directors", "all Team Leaders")
+  - All staff events
+  - Custom group selection
+  - Better event management with filtering and summary statistics
