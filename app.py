@@ -303,60 +303,77 @@ def irregular_events_page():
             # Selection method for people
             selection_method = st.selectbox(
                 "Who does this affect?",
-                ["Individual Person", "Job Type Group", "Position Group", "All Staff", "Custom Group"]
+                ["Individual Person", "Group Selection", "All Staff", "Custom Selection"]
             )
             
             affected_people = []
             selected_job = None
             selected_position = None
+            group_description = ""
             
             if selection_method == "Individual Person":
                 if st.session_state.availability_data is not None:
                     available_people = st.session_state.availability_data['Name'].tolist()
                     person_name = st.selectbox("Select Person", available_people)
                     affected_people = [person_name]
+                    group_description = f"Individual: {person_name}"
                 else:
                     person_name = st.text_input("Person Name")
                     affected_people = [person_name] if person_name else []
+                    group_description = f"Individual: {person_name}" if person_name else ""
             
-            elif selection_method == "Job Type Group":
+            elif selection_method == "Group Selection":
                 if st.session_state.availability_data is not None:
-                    available_jobs = st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique()
-                    selected_job = st.selectbox("Select Job Type", available_jobs)
-                    if selected_job:
-                        # Find all people with this job type
-                        for _, row in st.session_state.availability_data.iterrows():
-                            if pd.notna(row['Job']) and selected_job in str(row['Job']):
-                                affected_people.append(row['Name'])
-                else:
-                    st.warning("⚠️ Please upload availability data first to use group selection")
-            
-            elif selection_method == "Position Group":
-                if st.session_state.availability_data is not None:
-                    available_positions = st.session_state.availability_data['Position'].dropna().unique()
-                    selected_position = st.selectbox("Select Position", available_positions)
-                    if selected_position:
-                        # Find all people with this position
-                        affected_people = st.session_state.availability_data[
-                            st.session_state.availability_data['Position'] == selected_position
-                        ]['Name'].tolist()
+                    st.write("**Filter by criteria (leave 'Any' to include all):**")
+                    
+                    # Job type filter
+                    available_jobs = ["Any"] + list(st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique())
+                    selected_job = st.selectbox("Job Type", available_jobs)
+                    
+                    # Position filter
+                    available_positions = ["Any"] + list(st.session_state.availability_data['Position'].dropna().unique())
+                    selected_position = st.selectbox("Position", available_positions)
+                    
+                    # Apply filters to find matching people
+                    filtered_data = st.session_state.availability_data.copy()
+                    
+                    # Filter by job type if not "Any"
+                    if selected_job != "Any":
+                        filtered_data = filtered_data[
+                            filtered_data['Job'].apply(lambda x: pd.notna(x) and selected_job in str(x))
+                        ]
+                    
+                    # Filter by position if not "Any"
+                    if selected_position != "Any":
+                        filtered_data = filtered_data[filtered_data['Position'] == selected_position]
+                    
+                    affected_people = filtered_data['Name'].tolist()
+                    
+                    # Create group description
+                    job_desc = selected_job if selected_job != "Any" else "Any Job"
+                    position_desc = selected_position if selected_position != "Any" else "Any Position"
+                    group_description = f"{job_desc} - {position_desc}"
+                    
                 else:
                     st.warning("⚠️ Please upload availability data first to use group selection")
             
             elif selection_method == "All Staff":
                 if st.session_state.availability_data is not None:
                     affected_people = st.session_state.availability_data['Name'].tolist()
+                    group_description = "All Staff"
                 else:
                     st.warning("⚠️ Please upload availability data first to use group selection")
             
-            elif selection_method == "Custom Group":
+            elif selection_method == "Custom Selection":
                 if st.session_state.availability_data is not None:
                     available_people = st.session_state.availability_data['Name'].tolist()
                     affected_people = st.multiselect("Select People", available_people)
+                    group_description = f"Custom Group ({len(affected_people)} people)"
                 else:
                     custom_names = st.text_area("Enter names (one per line)")
                     if custom_names:
                         affected_people = [name.strip() for name in custom_names.split('\n') if name.strip()]
+                        group_description = f"Custom Group ({len(affected_people)} people)"
             
             event_date = st.date_input("Date")
         
@@ -369,10 +386,25 @@ def irregular_events_page():
             
             # Show affected people preview
             if affected_people:
-                st.subheader("Affected People:")
-                st.write(f"**{len(affected_people)} people affected:**")
-                for person in affected_people:
-                    st.write(f"• {person}")
+                st.subheader("Event Preview:")
+                if group_description:
+                    st.write(f"**Group:** {group_description}")
+                st.write(f"**{len(affected_people)} people will be affected:**")
+                
+                # Show people in a more compact format
+                if len(affected_people) <= 10:
+                    for person in affected_people:
+                        st.write(f"• {person}")
+                else:
+                    # Show first few and indicate there are more
+                    for person in affected_people[:5]:
+                        st.write(f"• {person}")
+                    st.write(f"... and {len(affected_people) - 5} more people")
+                    
+                    # Show all in expander
+                    with st.expander("Show all affected people"):
+                        for person in affected_people:
+                            st.write(f"• {person}")
         
         submitted = st.form_submit_button("Add Event")
         
@@ -389,9 +421,7 @@ def irregular_events_page():
                         'end_time': end_time,
                         'description': description,
                         'group_type': selection_method,
-                        'group_identifier': selected_job if selection_method == "Job Type Group" else 
-                                          selected_position if selection_method == "Position Group" else 
-                                          "All Staff" if selection_method == "All Staff" else "Individual"
+                        'group_identifier': group_description
                     }
                     
                     st.session_state.irregular_events.append(event)
@@ -425,7 +455,7 @@ def irregular_events_page():
         events_df['formatted_time'] = events_df['start_time'].astype(str) + " - " + events_df['end_time'].astype(str)
         
         # Display events in a more organized way
-        st.dataframe(events_df[['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_type']], 
+        st.dataframe(events_df[['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_identifier']], 
                     use_container_width=True)
         
         # Event management options
@@ -456,7 +486,7 @@ def irregular_events_page():
                 filtered_df = filtered_df[filtered_df['formatted_date'] == selected_date]
             
             st.subheader(f"Filtered Events ({len(filtered_df)} events)")
-            st.dataframe(filtered_df[['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_type']], 
+            st.dataframe(filtered_df[['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_identifier']], 
                         use_container_width=True)
         
         # Show summary statistics
@@ -487,15 +517,16 @@ def irregular_events_page():
         
         # Show examples of what can be added
         st.markdown("### Examples of events you can add:")
-        st.markdown("**Group Events:**")
-        st.markdown("- Meeting for all BOH Directors")
-        st.markdown("- Training for all Team Leaders")
-        st.markdown("- Company event for all staff")
+        st.markdown("**Group Selection Examples:**")
+        st.markdown("- **BOH Directors Meeting**: Job Type = 'BOH', Position = 'Director'")
+        st.markdown("- **All Team Leaders Training**: Job Type = 'Any', Position = 'Team Leader'")
+        st.markdown("- **FOH Staff Meeting**: Job Type = 'FOH', Position = 'Any'")
+        st.markdown("- **Director's Meeting**: Job Type = 'Any', Position = 'Director'")
         st.markdown("")
-        st.markdown("**Individual Events:**")
-        st.markdown("- Personal time off")
-        st.markdown("- Doctor appointments")
-        st.markdown("- Individual training sessions")
+        st.markdown("**Other Event Types:**")
+        st.markdown("- **Individual Events**: Personal time off, appointments")
+        st.markdown("- **All Staff Events**: Company meetings, holidays")
+        st.markdown("- **Custom Groups**: Specific combinations of people")
 
 def generate_schedule_page():
     st.header("⚙️ Generate Schedule")
