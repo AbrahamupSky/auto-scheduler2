@@ -52,6 +52,9 @@ AVAILABILITY_TEMPLATE_DATA = {
     'Sunday': ['Off', 'Off', '12:00-20:00']
 }
 
+# Time format preference
+TIME_FORMAT_12_HOUR = True  # Set to False for 24-hour format
+
 # Required columns for data processing
 REQUIRED_AVAILABILITY_COLUMNS = ['Name']  # Days are added automatically if missing
 REQUIRED_SHIFT_COLUMNS = ['Shift', 'Day', 'Start_Time', 'End_Time']

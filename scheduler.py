@@ -87,15 +87,12 @@ class TeamScheduler:
     def _assign_shifts_for_day(self, day_shifts, date, optimization_priority, allow_overtime):
         """Assign shifts for a specific day"""
         assignments = {}
+        assigned_people = set()  # Track who has been assigned
         
         # Sort shifts by priority (start time, required people, etc.)
         day_shifts = day_shifts.sort_values('Start_Time')
         
-        print(f"DEBUG: Processing {len(day_shifts)} shifts for {date.strftime('%A')}")
-        
         for _, shift in day_shifts.iterrows():
-            print(f"DEBUG: Processing shift: {shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})")
-            
             # Find available people for this shift
             available_people = self._find_available_people(
                 shift, 
@@ -103,7 +100,12 @@ class TeamScheduler:
                 assignments
             )
             
-            print(f"DEBUG: Available people for this shift: {available_people}")
+            # Remove people who already have assignments to spread workload
+            if optimization_priority == "Balanced Workload":
+                # Prefer people who haven't been assigned yet
+                unassigned_people = [p for p in available_people if p not in assigned_people]
+                if unassigned_people:
+                    available_people = unassigned_people
             
             # Select best candidates based on optimization priority
             selected_people = self._select_best_candidates(
@@ -113,8 +115,6 @@ class TeamScheduler:
                 allow_overtime
             )
             
-            print(f"DEBUG: Selected people: {selected_people}")
-            
             # Assign the shift
             shift_assignment = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
             
@@ -123,8 +123,8 @@ class TeamScheduler:
                     assignments[person] += f"; {shift_assignment}"
                 else:
                     assignments[person] = shift_assignment
+                assigned_people.add(person)  # Mark person as assigned
         
-        print(f"DEBUG: Final assignments: {assignments}")
         return assignments
     
     def _find_available_people(self, shift, date, current_assignments):
@@ -184,27 +184,31 @@ class TeamScheduler:
         if required_people == 0:
             return []
         
-        # For now, simple selection based on availability
-        # In real implementation, consider workload balance, skills, etc.
+        # Randomize the available people to avoid bias toward first person
+        import random
+        shuffled_people = available_people.copy()
+        random.shuffle(shuffled_people)
+        
         if optimization_priority == "Balanced Workload":
             # Select people with least current assignments
-            people_workload = [(person, self._get_person_workload(person)) for person in available_people]
+            people_workload = [(person, self._get_person_workload(person)) for person in shuffled_people]
             people_workload.sort(key=lambda x: x[1])
             selected = [person for person, _ in people_workload[:required_people]]
         
         elif optimization_priority == "Minimize Conflicts":
             # Select people with least conflicts
-            selected = available_people[:required_people]
+            selected = shuffled_people[:required_people]
         
         else:  # Maximize Coverage
             # Select people to maximize coverage
-            selected = available_people[:required_people]
+            selected = shuffled_people[:required_people]
         
         return selected
     
     def _get_person_workload(self, person):
         """Get current workload for a person (simplified)"""
-        # This would typically count current assignments
+        # This would typically count current assignments across all days
+        # For now, return 0 since we're tracking assignments per day
         return 0
     
     def _parse_time_to_minutes(self, time_str):
@@ -254,14 +258,47 @@ class TeamScheduler:
         assignments = assignment.split(';')
         first_assignment = assignments[0].strip()
         
-        # Extract time from format like "Opening (8:00-16:00)"
+        # Extract time from format like "FOH - Leadership (06:00-15:00)"
         if '(' in first_assignment and ')' in first_assignment:
             time_part = first_assignment.split('(')[1].split(')')[0]
             if '-' in time_part:
                 start_time, end_time = time_part.split('-')
-                return start_time.strip(), end_time.strip()
+                start_time = start_time.strip()
+                end_time = end_time.strip()
+                
+                # Convert to preferred time format
+                from config import TIME_FORMAT_12_HOUR
+                if TIME_FORMAT_12_HOUR:
+                    start_time_formatted = self._convert_to_12_hour(start_time)
+                    end_time_formatted = self._convert_to_12_hour(end_time)
+                else:
+                    start_time_formatted = start_time
+                    end_time_formatted = end_time
+                
+                return start_time_formatted, end_time_formatted
         
         return "", ""
+    
+    def _convert_to_12_hour(self, time_24h):
+        """Convert 24-hour format to 12-hour AM/PM format"""
+        if not time_24h or ':' not in time_24h:
+            return time_24h
+        
+        try:
+            hour, minute = time_24h.split(':')
+            hour = int(hour)
+            minute = int(minute)
+            
+            if hour == 0:
+                return f"12:{minute:02d} AM"
+            elif hour < 12:
+                return f"{hour}:{minute:02d} AM"
+            elif hour == 12:
+                return f"12:{minute:02d} PM"
+            else:
+                return f"{hour - 12}:{minute:02d} PM"
+        except:
+            return time_24h
     
     def get_schedule_statistics(self, schedule):
         """Generate statistics for the schedule"""
