@@ -189,7 +189,7 @@ class DatabaseManager:
                     start_time=str(row['Start_Time']),
                     end_time=str(row['End_Time']),
                     job_type=row.get('Job_Type', 'General'),
-                    required_people=int(row.get('Required_People', 1))
+                    required_people=1
                 )
                 session.add(shift)
             

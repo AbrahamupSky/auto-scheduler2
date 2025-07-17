@@ -169,7 +169,8 @@ class TeamScheduler:
     
     def _select_best_candidates(self, available_people, shift, optimization_priority, allow_overtime):
         """Select best candidates for a shift based on optimization priority"""
-        required_people = min(int(shift['Required_People']), len(available_people))
+        # Each shift only requires one person
+        required_people = min(1, len(available_people))
         
         if required_people == 0:
             return []

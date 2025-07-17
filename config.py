@@ -8,8 +8,7 @@ SHIFT_TEMPLATE_DATA = {
     'Day': ['Monday', 'Tuesday', 'Monday', 'Saturday', 'Wednesday', 'Thursday'],
     'Start_Time': ['8:00', '12:00', '17:00', '10:00', '18:00', '7:00'],
     'End_Time': ['16:00', '20:00', '23:00', '18:00', '22:00', '15:00'],
-    'Job_Type': ['General', 'General', 'General', 'General', 'General', 'General'],
-    'Required_People': [2, 1, 2, 1, 1, 2]
+    'Job_Type': ['General', 'General', 'General', 'General', 'General', 'General']
 }
 
 # Alternative template examples - uncomment and modify as needed:
@@ -56,11 +55,10 @@ AVAILABILITY_TEMPLATE_DATA = {
 # Required columns for data processing
 REQUIRED_AVAILABILITY_COLUMNS = ['Name']  # Days are added automatically if missing
 REQUIRED_SHIFT_COLUMNS = ['Shift', 'Day', 'Start_Time', 'End_Time']
-OPTIONAL_SHIFT_COLUMNS = ['Job_Type', 'Required_People']
+OPTIONAL_SHIFT_COLUMNS = ['Job_Type']
 
 # Default values for optional columns
 DEFAULT_JOB_TYPE = 'General'
-DEFAULT_REQUIRED_PEOPLE = 1
 
 # Valid days of the week
 VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -79,8 +77,7 @@ SHIFT_COLUMN_DESCRIPTIONS = {
     'Day': 'Day of the week (Monday, Tuesday, etc.)',
     'Start_Time': 'Start time in 24-hour format (8:00, 14:30) or 12-hour (8:00am, 2:30pm)',
     'End_Time': 'End time in same format as start time',
-    'Job_Type': 'Type of job/role needed (optional, defaults to "General")',
-    'Required_People': 'Number of people needed for this shift (optional, defaults to 1)'
+    'Job_Type': 'Type of job/role needed (optional, defaults to "General")'
 }
 
 # Availability column descriptions

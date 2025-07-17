@@ -70,8 +70,6 @@ class DataProcessor:
             # Add default values for optional columns
             if 'Job_Type' not in df.columns:
                 df['Job_Type'] = 'General'
-            if 'Required_People' not in df.columns:
-                df['Required_People'] = 1
             
             # Clean and validate data
             df = self._clean_shifts_data(df)
@@ -125,10 +123,6 @@ class DataProcessor:
         
         # Clean job type
         df['Job_Type'] = df['Job_Type'].astype(str).str.strip()
-        
-        # Validate required people
-        df['Required_People'] = pd.to_numeric(df['Required_People'], errors='coerce')
-        df['Required_People'] = df['Required_People'].fillna(1).astype(int)
         
         # Reset index
         df = df.reset_index(drop=True)
