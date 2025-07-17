@@ -285,8 +285,11 @@ def upload_data_page():
             st.warning("⚠️ Shift data not loaded")
 
 def irregular_events_page():
-    st.header("🎯 Irregular Events")
-    st.markdown("Add meetings, time off, and other non-regular schedule items")
+    st.header("🎯 Irregular Events (Enhanced)")
+    st.markdown("Add meetings, time off, and other non-regular schedule items with flexible group selection")
+    
+    # Debug info to confirm new version is loading
+    st.info("✨ New enhanced version loaded - now supports group selection by job type and position!")
     
     # Form for adding irregular events
     with st.form("irregular_event_form"):
