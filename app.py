@@ -326,39 +326,48 @@ def irregular_events_page():
                     group_description = f"Individual: {person_name}" if person_name else ""
             
             elif selection_method == "Group Selection":
+                # Debug: Show availability data status
                 if st.session_state.availability_data is not None:
+                    st.success("✅ Availability data loaded - Group selection available")
                     st.write("**Filter by criteria (leave 'Any' to include all):**")
                     
                     # Job type filter
-                    available_jobs = ["Any"] + list(st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique())
-                    selected_job = st.selectbox("Job Type", available_jobs)
-                    
-                    # Position filter
-                    available_positions = ["Any"] + list(st.session_state.availability_data['Position'].dropna().unique())
-                    selected_position = st.selectbox("Position", available_positions)
-                    
-                    # Apply filters to find matching people
-                    filtered_data = st.session_state.availability_data.copy()
-                    
-                    # Filter by job type if not "Any"
-                    if selected_job != "Any":
-                        filtered_data = filtered_data[
-                            filtered_data['Job'].apply(lambda x: pd.notna(x) and selected_job in str(x))
-                        ]
-                    
-                    # Filter by position if not "Any"
-                    if selected_position != "Any":
-                        filtered_data = filtered_data[filtered_data['Position'] == selected_position]
-                    
-                    affected_people = filtered_data['Name'].tolist()
-                    
-                    # Create group description
-                    job_desc = selected_job if selected_job != "Any" else "Any Job"
-                    position_desc = selected_position if selected_position != "Any" else "Any Position"
-                    group_description = f"{job_desc} - {position_desc}"
-                    
+                    try:
+                        available_jobs = ["Any"] + list(st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique())
+                        selected_job = st.selectbox("Job Type", available_jobs)
+                        
+                        # Position filter
+                        available_positions = ["Any"] + list(st.session_state.availability_data['Position'].dropna().unique())
+                        selected_position = st.selectbox("Position", available_positions)
+                        
+                        # Apply filters to find matching people
+                        filtered_data = st.session_state.availability_data.copy()
+                        
+                        # Filter by job type if not "Any"
+                        if selected_job != "Any":
+                            filtered_data = filtered_data[
+                                filtered_data['Job'].apply(lambda x: pd.notna(x) and selected_job in str(x))
+                            ]
+                        
+                        # Filter by position if not "Any"
+                        if selected_position != "Any":
+                            filtered_data = filtered_data[filtered_data['Position'] == selected_position]
+                        
+                        affected_people = filtered_data['Name'].tolist()
+                        
+                        # Create group description
+                        job_desc = selected_job if selected_job != "Any" else "Any Job"
+                        position_desc = selected_position if selected_position != "Any" else "Any Position"
+                        group_description = f"{job_desc} - {position_desc}"
+                        
+                    except Exception as e:
+                        st.error(f"Error processing group selection: {str(e)}")
+                        st.write("Available columns in data:", list(st.session_state.availability_data.columns))
+                        affected_people = []
+                        group_description = "Error in group selection"
                 else:
                     st.warning("⚠️ Please upload availability data first to use group selection")
+                    st.info("💡 Go to 'Upload Data' page and upload your availability file with Job and Position columns")
             
             elif selection_method == "All Staff":
                 if st.session_state.availability_data is not None:
