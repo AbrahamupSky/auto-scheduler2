@@ -86,6 +86,19 @@ AVAILABILITY_COLUMN_DESCRIPTIONS = {
     'Monday-Sunday': 'Available time ranges for each day'
 }
 
+# Alternative format: Days as columns (like your uploaded file)
+# This format is automatically detected when 'Job' and 'Position' columns are present
+NEW_FORMAT_EXAMPLE = {
+    'Job': ['FOH', 'BOH', 'Prep'],
+    'Position': ['Leadership', 'Leadership', 'Team Member'],
+    'Monday': ['6am - 3pm', '5:30am - 2:15pm', '8am - 11am'],
+    'Tuesday': ['6am - 3pm', '5:30am - 2:15pm', '8am - 11am'],
+    'Wednesday': ['6am - 3pm', '5:30am - 2:15pm', '8am - 11am'],
+    'Thursday': ['6am - 3pm', '5:30am - 2:15pm', '8am - 11am'],
+    'Friday': ['6am - 3pm', '5:30am - 2:15pm', '8am - 11am'],
+    'Saturday': ['6am - 3pm', '5:30am - 2:15pm', '']
+}
+
 # Custom templates can be added here
 # To use a custom template, change SHIFT_TEMPLATE_DATA to your desired template
 # Example:

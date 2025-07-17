@@ -60,7 +60,11 @@ class DataProcessor:
             # Clean column names
             df.columns = df.columns.str.strip()
             
-            # Check for required columns
+            # Check if this is the new format (Job, Position, days as columns)
+            if 'Job' in df.columns and 'Position' in df.columns:
+                return self._process_new_shifts_format(df)
+            
+            # Check for required columns in old format
             required_cols = ['Shift', 'Day', 'Start_Time', 'End_Time']
             missing_cols = [col for col in required_cols if col not in df.columns]
             
@@ -205,3 +209,103 @@ class DataProcessor:
         
         # Default
         return "00:00"
+    
+    def _process_new_shifts_format(self, df):
+        """Process the new shifts format with days as columns"""
+        # Create list to store converted shifts
+        converted_shifts = []
+        
+        # Days of the week columns
+        days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        
+        for _, row in df.iterrows():
+            job = row['Job']
+            position = row['Position']
+            
+            # Create shift name combining job and position
+            shift_name = f"{job} - {position}"
+            
+            # Process each day
+            for day in days:
+                if day in df.columns:
+                    time_range = str(row[day]).strip()
+                    
+                    # Skip empty cells
+                    if time_range and time_range.lower() not in ['nan', 'none', '']:
+                        # Parse time range
+                        start_time, end_time = self._parse_time_range(time_range)
+                        
+                        if start_time and end_time:
+                            converted_shifts.append({
+                                'Shift': shift_name,
+                                'Day': day,
+                                'Start_Time': start_time,
+                                'End_Time': end_time,
+                                'Job_Type': job
+                            })
+        
+        # Convert to DataFrame
+        result_df = pd.DataFrame(converted_shifts)
+        
+        if result_df.empty:
+            raise ValueError("No valid shifts found in the file")
+        
+        return result_df
+    
+    def _parse_time_range(self, time_range):
+        """Parse time range like '6am - 3pm' or '5:30am - 2:15pm'"""
+        if not time_range or time_range.strip() == '':
+            return None, None
+        
+        time_range = time_range.strip()
+        
+        # Split on ' - ' or '-'
+        if ' - ' in time_range:
+            parts = time_range.split(' - ')
+        elif '-' in time_range:
+            parts = time_range.split('-')
+        else:
+            return None, None
+        
+        if len(parts) != 2:
+            return None, None
+        
+        start_str = parts[0].strip()
+        end_str = parts[1].strip()
+        
+        # Convert to 24-hour format
+        start_time = self._convert_to_24_hour(start_str)
+        end_time = self._convert_to_24_hour(end_str)
+        
+        return start_time, end_time
+    
+    def _convert_to_24_hour(self, time_str):
+        """Convert time string to 24-hour format"""
+        if not time_str:
+            return None
+        
+        time_str = time_str.lower().strip()
+        
+        # Handle am/pm
+        is_pm = 'pm' in time_str
+        is_am = 'am' in time_str
+        
+        # Remove am/pm
+        time_str = time_str.replace('am', '').replace('pm', '').strip()
+        
+        # Parse hour and minute
+        if ':' in time_str:
+            parts = time_str.split(':')
+            hour = int(parts[0])
+            minute = int(parts[1])
+        else:
+            hour = int(time_str)
+            minute = 0
+        
+        # Convert to 24-hour format
+        if is_pm and hour != 12:
+            hour += 12
+        elif is_am and hour == 12:
+            hour = 0
+        
+        return f"{hour:02d}:{minute:02d}"

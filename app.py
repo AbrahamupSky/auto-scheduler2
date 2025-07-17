@@ -227,6 +227,9 @@ def upload_data_page():
             st.markdown("- RETAIL_TEMPLATE (Opening, Mid-Morning, Afternoon, Closing)")
             st.markdown("- HEALTHCARE_TEMPLATE (Day, Evening, Night shifts)")
             st.markdown("- Or create your own custom template")
+            
+            st.markdown("**Alternative format supported:**")
+            st.info("📋 The system also supports your format with Job, Position, and days as columns. Just upload your file - it will be automatically detected and converted!")
         
         if shifts_file is not None:
             try:
