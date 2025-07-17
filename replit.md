@@ -1,0 +1,111 @@
+# Team Scheduling Application
+
+## Overview
+
+This is a Streamlit-based team scheduling application that helps organizations create optimized work schedules for their teams. The application processes team availability data and shift requirements to generate balanced schedules while accounting for irregular events and various optimization priorities.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: Streamlit - chosen for rapid prototyping and ease of deployment
+- **Navigation**: Multi-page application with sidebar navigation
+- **State Management**: Streamlit's session state for maintaining data across page interactions
+- **Layout**: Wide layout configuration for better data visualization
+
+### Backend Architecture
+- **Core Components**: Modular Python classes handling distinct responsibilities
+- **Data Processing**: Dedicated `DataProcessor` class for file validation and cleaning
+- **Scheduling Logic**: `TeamScheduler` class implementing optimization algorithms
+- **Utilities**: Helper functions for file operations and data export
+
+### Data Processing Pipeline
+1. **File Upload**: Supports CSV and Excel formats
+2. **Data Validation**: Ensures required columns and data integrity
+3. **Data Cleaning**: Standardizes format and handles missing values
+4. **Schedule Generation**: Applies optimization algorithms based on constraints
+
+## Key Components
+
+### DataProcessor (`data_processor.py`)
+- **Purpose**: Handles all data ingestion and validation
+- **Key Features**:
+  - Supports multiple file formats (CSV, Excel)
+  - Validates required columns for availability and shifts data
+  - Cleans and standardizes data structure
+  - Handles missing day columns gracefully
+
+### TeamScheduler (`scheduler.py`)
+- **Purpose**: Core scheduling logic and optimization
+- **Key Features**:
+  - Parses availability data into usable format
+  - Manages job capabilities and constraints
+  - Generates optimized schedules based on priorities
+  - Handles irregular events and overtime allowances
+
+### Utilities (`utils.py`)
+- **Purpose**: Supporting functions for file operations and exports
+- **Key Features**:
+  - File format validation
+  - CSV export functionality with statistics
+  - Time formatting utilities
+
+### Main Application (`app.py`)
+- **Purpose**: User interface and application flow
+- **Key Features**:
+  - Multi-page navigation system
+  - Session state management
+  - File upload interfaces
+  - Schedule visualization and export
+
+## Data Flow
+
+1. **Data Upload**: Users upload availability and shifts spreadsheets
+2. **Data Validation**: Files are validated for format and required columns
+3. **Data Processing**: Raw data is cleaned and standardized
+4. **Event Management**: Irregular events are added to constraints
+5. **Schedule Generation**: Optimization algorithms create balanced schedules
+6. **Visualization**: Generated schedules are displayed in tabular format
+7. **Export**: Schedules can be exported to CSV with statistics
+
+## External Dependencies
+
+### Core Libraries
+- **Streamlit**: Web application framework
+- **Pandas**: Data manipulation and analysis
+- **NumPy**: Numerical computations
+- **datetime**: Date and time handling
+- **io**: File input/output operations
+
+### File Format Support
+- **CSV**: Standard comma-separated values
+- **Excel**: Microsoft Excel format support via pandas
+
+## Deployment Strategy
+
+### Development Environment
+- **Platform**: Designed for Replit deployment
+- **Requirements**: Python environment with scientific computing libraries
+- **Configuration**: Streamlit app configuration for wide layout
+
+### Production Considerations
+- **Scalability**: Single-user application suitable for small to medium teams
+- **Data Storage**: Session-based storage (no persistent database)
+- **File Handling**: In-memory processing of uploaded files
+
+### Architectural Decisions
+
+1. **Streamlit Choice**: Selected for rapid development and deployment without complex frontend requirements
+2. **Modular Design**: Separated concerns into distinct classes for maintainability
+3. **Session State**: Used for maintaining application state across page navigation
+4. **File-based Input**: Chose spreadsheet uploads over database integration for simplicity
+5. **In-memory Processing**: Avoided persistent storage to reduce complexity and deployment requirements
+
+### Limitations and Trade-offs
+- **Data Persistence**: No database means data is lost on session end
+- **Concurrency**: Single-user application without multi-tenant support
+- **Scalability**: Limited by in-memory processing for large datasets
+- **Real-time Updates**: No real-time collaboration features
