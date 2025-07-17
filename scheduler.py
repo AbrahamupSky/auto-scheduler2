@@ -7,10 +7,11 @@ import itertools
 class TeamScheduler:
     """Handles team scheduling logic and optimization"""
     
-    def __init__(self, availability_data, shifts_data, irregular_events):
+    def __init__(self, availability_data, shifts_data, irregular_events, scheduling_rules=None):
         self.availability_data = availability_data
         self.shifts_data = shifts_data
         self.irregular_events = irregular_events
+        self.scheduling_rules = scheduling_rules
         self.processor = DataProcessor()
         
         # Parse availability data
@@ -60,6 +61,8 @@ class TeamScheduler:
                     if assignment:
                         # Parse the assignment to extract start and end times
                         start_time, end_time = self._parse_assignment_times(assignment)
+                        print(f"DEBUG: Person {person}, Assignment: {assignment}")
+                        print(f"DEBUG: Parsed start: {start_time}, end: {end_time}")
                         schedule.loc[person, start_col] = start_time
                         schedule.loc[person, end_col] = end_time
             
@@ -258,13 +261,19 @@ class TeamScheduler:
         assignments = assignment.split(';')
         first_assignment = assignments[0].strip()
         
+        print(f"DEBUG: Parsing assignment: '{first_assignment}'")
+        
         # Extract time from format like "FOH - Leadership (06:00-15:00)"
         if '(' in first_assignment and ')' in first_assignment:
             time_part = first_assignment.split('(')[1].split(')')[0]
+            print(f"DEBUG: Time part found: '{time_part}'")
+            
             if '-' in time_part:
                 start_time, end_time = time_part.split('-')
                 start_time = start_time.strip()
                 end_time = end_time.strip()
+                
+                print(f"DEBUG: Raw times - start: '{start_time}', end: '{end_time}'")
                 
                 # Convert to preferred time format
                 from config import TIME_FORMAT_12_HOUR
@@ -275,8 +284,11 @@ class TeamScheduler:
                     start_time_formatted = start_time
                     end_time_formatted = end_time
                 
+                print(f"DEBUG: Formatted times - start: '{start_time_formatted}', end: '{end_time_formatted}'")
+                
                 return start_time_formatted, end_time_formatted
         
+        print(f"DEBUG: No time found in assignment")
         return "", ""
     
     def _convert_to_12_hour(self, time_24h):

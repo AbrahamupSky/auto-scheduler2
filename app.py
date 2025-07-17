@@ -8,6 +8,7 @@ from scheduler import TeamScheduler
 from utils import export_to_csv, validate_file_format
 from database import db_manager
 from config import SHIFT_TEMPLATE_DATA, AVAILABILITY_TEMPLATE_DATA, SHIFT_COLUMN_DESCRIPTIONS, AVAILABILITY_COLUMN_DESCRIPTIONS, TIME_FORMAT_EXAMPLES
+from scheduling_rules import SchedulingRules
 
 # Initialize session state
 if 'availability_data' not in st.session_state:
@@ -22,6 +23,8 @@ if 'current_team_id' not in st.session_state:
     st.session_state.current_team_id = None
 if 'team_name' not in st.session_state:
     st.session_state.team_name = None
+if 'scheduling_rules' not in st.session_state:
+    st.session_state.scheduling_rules = SchedulingRules()
 
 # Initialize database
 try:
@@ -68,11 +71,13 @@ def main():
     
     page = st.sidebar.selectbox(
         "Choose a page",
-        ["Upload Data", "Irregular Events", "Generate Schedule", "View Schedule", "Export", "Saved Schedules"]
+        ["Upload Data", "Scheduling Rules", "Irregular Events", "Generate Schedule", "View Schedule", "Export", "Saved Schedules"]
     )
     
     if page == "Upload Data":
         upload_data_page()
+    elif page == "Scheduling Rules":
+        scheduling_rules_page()
     elif page == "Irregular Events":
         irregular_events_page()
     elif page == "Generate Schedule":
@@ -670,6 +675,195 @@ def saved_schedules_page():
         
     except Exception as e:
         st.error(f"❌ Error loading schedules: {str(e)}")
+
+def scheduling_rules_page():
+    st.header("📏 Scheduling Rules")
+    st.markdown("Configure universal scheduling rules that apply to all staff members.")
+    
+    # Rules upload section
+    st.subheader("📁 Upload Rules File")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("**Upload a CSV file with custom rules:**")
+        uploaded_file = st.file_uploader(
+            "Choose rules file",
+            type=['csv', 'xlsx'],
+            key="rules_upload"
+        )
+        
+        if uploaded_file is not None:
+            try:
+                if uploaded_file.name.endswith('.csv'):
+                    rules_df = pd.read_csv(uploaded_file)
+                else:
+                    rules_df = pd.read_excel(uploaded_file)
+                
+                st.session_state.scheduling_rules.load_rules_from_file(rules_df)
+                st.success("✅ Rules loaded successfully!")
+                
+            except Exception as e:
+                st.error(f"❌ Error loading rules: {str(e)}")
+    
+    with col2:
+        st.markdown("**Or download template:**")
+        template_data = st.session_state.scheduling_rules.get_rules_template()
+        template_df = pd.DataFrame(template_data)
+        
+        csv_data = template_df.to_csv(index=False)
+        st.download_button(
+            label="📥 Download Rules Template",
+            data=csv_data,
+            file_name="scheduling_rules_template.csv",
+            mime="text/csv"
+        )
+    
+    # Current rules display
+    st.markdown("---")
+    st.subheader("⚙️ Current Rules")
+    
+    current_rules = st.session_state.scheduling_rules.get_current_rules()
+    
+    # Create editable rules interface
+    st.markdown("**Edit rules directly:**")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("**Daily Limits:**")
+        max_shifts_per_day = st.number_input(
+            "Max shifts per day per person",
+            min_value=1,
+            max_value=5,
+            value=current_rules.get('max_shifts_per_day', 1),
+            key="max_shifts_per_day"
+        )
+        
+        max_hours_per_day = st.number_input(
+            "Max hours per day per person",
+            min_value=1,
+            max_value=24,
+            value=current_rules.get('max_hours_per_day', 9),
+            key="max_hours_per_day"
+        )
+        
+        overtime_threshold = st.number_input(
+            "Overtime threshold (hours)",
+            min_value=1,
+            max_value=24,
+            value=current_rules.get('overtime_threshold', 8),
+            key="overtime_threshold"
+        )
+    
+    with col2:
+        st.markdown("**Weekly Limits:**")
+        max_weekly_hours = st.number_input(
+            "Max weekly hours per person",
+            min_value=1,
+            max_value=168,
+            value=current_rules.get('max_weekly_hours', 40),
+            key="max_weekly_hours"
+        )
+        
+        max_consecutive_days = st.number_input(
+            "Max consecutive working days",
+            min_value=1,
+            max_value=7,
+            value=current_rules.get('max_consecutive_days', 6),
+            key="max_consecutive_days"
+        )
+        
+        min_break_between_shifts = st.number_input(
+            "Min break between shifts (hours)",
+            min_value=0,
+            max_value=24,
+            value=current_rules.get('min_break_between_shifts', 8),
+            key="min_break_between_shifts"
+        )
+    
+    # Boolean rules
+    st.markdown("**General Rules:**")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        require_weekend_coverage = st.checkbox(
+            "Require weekend coverage",
+            value=current_rules.get('require_weekend_coverage', True),
+            key="require_weekend_coverage"
+        )
+        
+        allow_split_shifts = st.checkbox(
+            "Allow split shifts",
+            value=current_rules.get('allow_split_shifts', False),
+            key="allow_split_shifts"
+        )
+    
+    with col2:
+        max_opening_shifts = st.number_input(
+            "Max opening shifts per week",
+            min_value=0,
+            max_value=7,
+            value=current_rules.get('max_opening_shifts_per_week', 3),
+            key="max_opening_shifts"
+        )
+        
+        max_closing_shifts = st.number_input(
+            "Max closing shifts per week",
+            min_value=0,
+            max_value=7,
+            value=current_rules.get('max_closing_shifts_per_week', 3),
+            key="max_closing_shifts"
+        )
+    
+    # Update rules button
+    if st.button("💾 Update Rules", type="primary"):
+        updated_rules = {
+            'max_shifts_per_day': max_shifts_per_day,
+            'max_hours_per_day': max_hours_per_day,
+            'max_weekly_hours': max_weekly_hours,
+            'max_consecutive_days': max_consecutive_days,
+            'min_break_between_shifts': min_break_between_shifts,
+            'overtime_threshold': overtime_threshold,
+            'require_weekend_coverage': require_weekend_coverage,
+            'allow_split_shifts': allow_split_shifts,
+            'max_opening_shifts_per_week': max_opening_shifts,
+            'max_closing_shifts_per_week': max_closing_shifts
+        }
+        
+        st.session_state.scheduling_rules.rules.update(updated_rules)
+        st.success("✅ Rules updated successfully!")
+        st.rerun()
+    
+    # Rules summary
+    st.markdown("---")
+    st.subheader("📋 Rules Summary")
+    
+    # Display current rules in a nice format
+    rules_summary = []
+    for rule_name, rule_value in current_rules.items():
+        formatted_name = rule_name.replace('_', ' ').title()
+        rules_summary.append({'Rule': formatted_name, 'Value': str(rule_value)})
+    
+    rules_df = pd.DataFrame(rules_summary)
+    st.dataframe(rules_df, use_container_width=True)
+    
+    # Rules validation info
+    st.markdown("---")
+    st.subheader("ℹ️ How Rules Work")
+    
+    st.info("""
+    **These rules will be applied during schedule generation:**
+    
+    - **Daily Limits**: Prevent overworking staff on any single day
+    - **Weekly Limits**: Ensure compliance with labor laws and prevent burnout
+    - **Break Requirements**: Maintain adequate rest time between shifts
+    - **Coverage Requirements**: Ensure essential shifts are always covered
+    - **Fairness**: Distribute demanding shifts (opening/closing) fairly
+    
+    Rules are checked for each assignment and violations are prevented during scheduling.
+    """)
 
 if __name__ == "__main__":
     main()
