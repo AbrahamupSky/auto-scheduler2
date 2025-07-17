@@ -63,8 +63,24 @@ class TeamScheduler:
                         start_time, end_time = self._parse_assignment_times(assignment)
                         print(f"DEBUG: Person {person}, Assignment: {assignment}")
                         print(f"DEBUG: Parsed start: {start_time}, end: {end_time}")
+                        print(f"DEBUG: Setting {start_col} = {start_time}")
+                        print(f"DEBUG: Setting {end_col} = {end_time}")
                         schedule.loc[person, start_col] = start_time
                         schedule.loc[person, end_col] = end_time
+                        print(f"DEBUG: After assignment - Start: {schedule.loc[person, start_col]}, End: {schedule.loc[person, end_col]}")
+                        print("---")
+            
+            # Debug: Print final schedule structure
+            print("DEBUG: Final schedule structure:")
+            print(f"Columns: {schedule.columns.tolist()}")
+            print(f"Index: {schedule.index.tolist()}")
+            
+            # Check a few specific values
+            for person in schedule.index[:3]:  # Check first 3 people
+                for col in schedule.columns[:4]:  # Check first 4 columns
+                    val = schedule.loc[person, col]
+                    if pd.notna(val) and val != "":
+                        print(f"DEBUG: schedule[{person}][{col}] = '{val}'")
             
             return schedule
             
