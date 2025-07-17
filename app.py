@@ -291,6 +291,13 @@ def irregular_events_page():
     # Debug info to confirm new version is loading
     st.info("✨ New enhanced version loaded - now supports group selection by job type and position!")
     
+    # Selection method for people (outside form to avoid form state issues)
+    selection_method = st.selectbox(
+        "Who does this affect?",
+        ["Individual Person", "Group Selection", "All Staff", "Custom Selection"],
+        key="selection_method_key"
+    )
+    
     # Form for adding irregular events
     with st.form("irregular_event_form"):
         st.subheader("Add New Event")
@@ -302,94 +309,117 @@ def irregular_events_page():
                 "Event Type",
                 ["Meeting", "Time Off", "Training", "Special Assignment", "Holiday", "Company Event", "Other"]
             )
+    
+    # Process selection method (outside form to avoid state issues)
+    affected_people = []
+    selected_job = None
+    selected_position = None
+    group_description = ""
+    
+    if selection_method == "Individual Person":
+        if st.session_state.availability_data is not None:
+            available_people = st.session_state.availability_data['Name'].tolist()
+            person_name = st.selectbox("Select Person", available_people)
+            affected_people = [person_name]
+            group_description = f"Individual: {person_name}"
+        else:
+            person_name = st.text_input("Person Name")
+            affected_people = [person_name] if person_name else []
+            group_description = f"Individual: {person_name}" if person_name else ""
+
+    elif selection_method == "Group Selection":
+        # Debug: Show availability data status
+        if st.session_state.availability_data is not None:
+            st.success("✅ Availability data loaded - Group selection available")
+            st.write("**Filter by criteria (leave 'Any' to include all):**")
             
-            # Selection method for people
-            selection_method = st.selectbox(
-                "Who does this affect?",
-                ["Individual Person", "Group Selection", "All Staff", "Custom Selection"]
+            # Job type filter
+            try:
+                available_jobs = ["Any"] + list(st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique())
+                selected_job = st.selectbox("Job Type", available_jobs)
+                
+                # Position filter
+                available_positions = ["Any"] + list(st.session_state.availability_data['Position'].dropna().unique())
+                selected_position = st.selectbox("Position", available_positions)
+                
+                # Apply filters to find matching people
+                filtered_data = st.session_state.availability_data.copy()
+                
+                # Filter by job type if not "Any"
+                if selected_job != "Any":
+                    filtered_data = filtered_data[
+                        filtered_data['Job'].apply(lambda x: pd.notna(x) and selected_job in str(x))
+                    ]
+                
+                # Filter by position if not "Any"
+                if selected_position != "Any":
+                    filtered_data = filtered_data[filtered_data['Position'] == selected_position]
+                
+                affected_people = filtered_data['Name'].tolist()
+                
+                # Create group description
+                job_desc = selected_job if selected_job != "Any" else "Any Job"
+                position_desc = selected_position if selected_position != "Any" else "Any Position"
+                group_description = f"{job_desc} - {position_desc}"
+                
+            except Exception as e:
+                st.error(f"Error processing group selection: {str(e)}")
+                st.write("Available columns in data:", list(st.session_state.availability_data.columns))
+                affected_people = []
+                group_description = "Error in group selection"
+        else:
+            st.warning("⚠️ Please upload availability data first to use group selection")
+            st.info("💡 Go to 'Upload Data' page and upload your availability file with Job and Position columns")
+
+    elif selection_method == "All Staff":
+        if st.session_state.availability_data is not None:
+            affected_people = st.session_state.availability_data['Name'].tolist()
+            group_description = "All Staff"
+        else:
+            st.warning("⚠️ Please upload availability data first to use group selection")
+
+    elif selection_method == "Custom Selection":
+        if st.session_state.availability_data is not None:
+            available_people = st.session_state.availability_data['Name'].tolist()
+            affected_people = st.multiselect("Select People", available_people)
+            group_description = f"Custom Group ({len(affected_people)} people)"
+        else:
+            custom_names = st.text_area("Enter names (one per line)")
+            if custom_names:
+                affected_people = [name.strip() for name in custom_names.split('\n') if name.strip()]
+                group_description = f"Custom Group ({len(affected_people)} people)"
+
+    # Show affected people preview
+    if affected_people:
+        st.subheader("Event Preview:")
+        if group_description:
+            st.write(f"**Group:** {group_description}")
+        st.write(f"**{len(affected_people)} people will be affected:**")
+        
+        # Show people in a more compact format
+        if len(affected_people) <= 10:
+            for person in affected_people:
+                st.write(f"• {person}")
+        else:
+            # Show first few and indicate there are more
+            for person in affected_people[:5]:
+                st.write(f"• {person}")
+            st.write(f"... and {len(affected_people) - 5} more people")
+            
+            # Show all in expander
+            with st.expander("Show all affected people"):
+                for person in affected_people:
+                    st.write(f"• {person}")
+
+    # Continue with the form for other fields
+    with st.form("irregular_event_form"):
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            event_type = st.selectbox(
+                "Event Type",
+                ["Meeting", "Time Off", "Training", "Special Assignment", "Holiday", "Company Event", "Other"]
             )
-            
-            # Debug: Show what selection method is active
-            st.write(f"**Current selection method: {selection_method}**")
-            
-            affected_people = []
-            selected_job = None
-            selected_position = None
-            group_description = ""
-            
-            if selection_method == "Individual Person":
-                if st.session_state.availability_data is not None:
-                    available_people = st.session_state.availability_data['Name'].tolist()
-                    person_name = st.selectbox("Select Person", available_people)
-                    affected_people = [person_name]
-                    group_description = f"Individual: {person_name}"
-                else:
-                    person_name = st.text_input("Person Name")
-                    affected_people = [person_name] if person_name else []
-                    group_description = f"Individual: {person_name}" if person_name else ""
-            
-            elif selection_method == "Group Selection":
-                # Debug: Show availability data status
-                if st.session_state.availability_data is not None:
-                    st.success("✅ Availability data loaded - Group selection available")
-                    st.write("**Filter by criteria (leave 'Any' to include all):**")
-                    
-                    # Job type filter
-                    try:
-                        available_jobs = ["Any"] + list(st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique())
-                        selected_job = st.selectbox("Job Type", available_jobs)
-                        
-                        # Position filter
-                        available_positions = ["Any"] + list(st.session_state.availability_data['Position'].dropna().unique())
-                        selected_position = st.selectbox("Position", available_positions)
-                        
-                        # Apply filters to find matching people
-                        filtered_data = st.session_state.availability_data.copy()
-                        
-                        # Filter by job type if not "Any"
-                        if selected_job != "Any":
-                            filtered_data = filtered_data[
-                                filtered_data['Job'].apply(lambda x: pd.notna(x) and selected_job in str(x))
-                            ]
-                        
-                        # Filter by position if not "Any"
-                        if selected_position != "Any":
-                            filtered_data = filtered_data[filtered_data['Position'] == selected_position]
-                        
-                        affected_people = filtered_data['Name'].tolist()
-                        
-                        # Create group description
-                        job_desc = selected_job if selected_job != "Any" else "Any Job"
-                        position_desc = selected_position if selected_position != "Any" else "Any Position"
-                        group_description = f"{job_desc} - {position_desc}"
-                        
-                    except Exception as e:
-                        st.error(f"Error processing group selection: {str(e)}")
-                        st.write("Available columns in data:", list(st.session_state.availability_data.columns))
-                        affected_people = []
-                        group_description = "Error in group selection"
-                else:
-                    st.warning("⚠️ Please upload availability data first to use group selection")
-                    st.info("💡 Go to 'Upload Data' page and upload your availability file with Job and Position columns")
-            
-            elif selection_method == "All Staff":
-                if st.session_state.availability_data is not None:
-                    affected_people = st.session_state.availability_data['Name'].tolist()
-                    group_description = "All Staff"
-                else:
-                    st.warning("⚠️ Please upload availability data first to use group selection")
-            
-            elif selection_method == "Custom Selection":
-                if st.session_state.availability_data is not None:
-                    available_people = st.session_state.availability_data['Name'].tolist()
-                    affected_people = st.multiselect("Select People", available_people)
-                    group_description = f"Custom Group ({len(affected_people)} people)"
-                else:
-                    custom_names = st.text_area("Enter names (one per line)")
-                    if custom_names:
-                        affected_people = [name.strip() for name in custom_names.split('\n') if name.strip()]
-                        group_description = f"Custom Group ({len(affected_people)} people)"
-            
             event_date = st.date_input("Date")
         
         with col2:
@@ -398,28 +428,6 @@ def irregular_events_page():
             end_time = st.time_input("End Time")
             
             description = st.text_area("Description (optional)")
-            
-            # Show affected people preview
-            if affected_people:
-                st.subheader("Event Preview:")
-                if group_description:
-                    st.write(f"**Group:** {group_description}")
-                st.write(f"**{len(affected_people)} people will be affected:**")
-                
-                # Show people in a more compact format
-                if len(affected_people) <= 10:
-                    for person in affected_people:
-                        st.write(f"• {person}")
-                else:
-                    # Show first few and indicate there are more
-                    for person in affected_people[:5]:
-                        st.write(f"• {person}")
-                    st.write(f"... and {len(affected_people) - 5} more people")
-                    
-                    # Show all in expander
-                    with st.expander("Show all affected people"):
-                        for person in affected_people:
-                            st.write(f"• {person}")
         
         submitted = st.form_submit_button("Add Event")
         
