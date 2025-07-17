@@ -309,6 +309,9 @@ def irregular_events_page():
                 ["Individual Person", "Group Selection", "All Staff", "Custom Selection"]
             )
             
+            # Debug: Show what selection method is active
+            st.write(f"**Current selection method: {selection_method}**")
+            
             affected_people = []
             selected_job = None
             selected_position = None
