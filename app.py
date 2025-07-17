@@ -48,6 +48,52 @@ def main():
 def upload_data_page():
     st.header("📁 Upload Team Data")
     
+    # Download templates section
+    st.subheader("📥 Download Templates")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        # Create availability template
+        availability_template = pd.DataFrame({
+            'Name': ['Employee 1', 'Employee 2', 'Employee 3'],
+            'Monday': ['9:00am-5:00pm', '8:00-16:00', 'Unavailable'],
+            'Tuesday': ['9:00am-5:00pm', '10:00-18:00', '12:00-20:00'],
+            'Wednesday': ['All day', '8:00-16:00', '12:00-20:00'],
+            'Thursday': ['9:00am-5:00pm', 'Off', '12:00-20:00'],
+            'Friday': ['9:00am-3:00pm', '8:00-16:00', '12:00-20:00'],
+            'Saturday': ['Off', '10:00-14:00', '12:00-20:00'],
+            'Sunday': ['Off', 'Off', '12:00-20:00']
+        })
+        
+        csv_availability = availability_template.to_csv(index=False)
+        st.download_button(
+            label="Download Availability Template",
+            data=csv_availability,
+            file_name="availability_template.csv",
+            mime="text/csv"
+        )
+    
+    with col2:
+        # Create shifts template
+        shifts_template = pd.DataFrame({
+            'Shift': ['Morning Shift', 'Afternoon Shift', 'Evening Shift', 'Night Shift'],
+            'Day': ['Monday', 'Monday', 'Tuesday', 'Wednesday'],
+            'Start_Time': ['8:00', '14:00', '16:00', '22:00'],
+            'End_Time': ['16:00', '22:00', '24:00', '6:00'],
+            'Job_Type': ['Cashier', 'General', 'Manager', 'Security'],
+            'Required_People': [2, 1, 1, 1]
+        })
+        
+        csv_shifts = shifts_template.to_csv(index=False)
+        st.download_button(
+            label="Download Shifts Template",
+            data=csv_shifts,
+            file_name="shifts_template.csv",
+            mime="text/csv"
+        )
+    
+    st.markdown("---")
+    
     col1, col2 = st.columns(2)
     
     with col1:
@@ -59,6 +105,32 @@ def upload_data_page():
             type=['csv', 'xlsx', 'xls'],
             key="availability_upload"
         )
+        
+        # Show example format
+        with st.expander("📋 View Expected Format for Availability File"):
+            st.markdown("**Required columns:**")
+            example_availability = pd.DataFrame({
+                'Name': ['John Smith', 'Jane Doe', 'Mike Johnson'],
+                'Monday': ['9:00am-5:00pm', '8:00-16:00', 'Unavailable'],
+                'Tuesday': ['9:00am-5:00pm', '10:00-18:00', '12:00-20:00'],
+                'Wednesday': ['All day', '8:00-16:00', '12:00-20:00'],
+                'Thursday': ['9:00am-5:00pm', 'Off', '12:00-20:00'],
+                'Friday': ['9:00am-3:00pm', '8:00-16:00', '12:00-20:00'],
+                'Saturday': ['Off', '10:00-14:00', '12:00-20:00'],
+                'Sunday': ['Off', 'Off', '12:00-20:00']
+            })
+            st.dataframe(example_availability)
+            st.markdown("""
+            **Column descriptions:**
+            - **Name**: Employee name
+            - **Monday-Sunday**: Available time ranges for each day
+            
+            **Time format examples:**
+            - "9:00am-5:00pm" (12-hour format)
+            - "8:00-16:00" (24-hour format)
+            - "All day" or "Anytime" (available all day)
+            - "Off", "Unavailable", or leave blank (not available)
+            """)
         
         if availability_file is not None:
             try:
@@ -74,7 +146,7 @@ def upload_data_page():
                 
             except Exception as e:
                 st.error(f"❌ Error processing availability file: {str(e)}")
-                st.info("📋 Expected format: Columns should include 'Name', 'Monday', 'Tuesday', etc. with availability times")
+                st.info("💡 Click 'View Expected Format' above to see the required column structure")
     
     with col2:
         st.subheader("Shift Requirements")
@@ -85,6 +157,28 @@ def upload_data_page():
             type=['csv', 'xlsx', 'xls'],
             key="shifts_upload"
         )
+        
+        # Show example format
+        with st.expander("📋 View Expected Format for Shifts File"):
+            st.markdown("**Required columns:**")
+            example_shifts = pd.DataFrame({
+                'Shift': ['Morning Shift', 'Afternoon Shift', 'Evening Shift', 'Night Shift'],
+                'Day': ['Monday', 'Monday', 'Tuesday', 'Wednesday'],
+                'Start_Time': ['8:00', '14:00', '16:00', '22:00'],
+                'End_Time': ['16:00', '22:00', '24:00', '6:00'],
+                'Job_Type': ['Cashier', 'General', 'Manager', 'Security'],
+                'Required_People': [2, 1, 1, 1]
+            })
+            st.dataframe(example_shifts)
+            st.markdown("""
+            **Column descriptions:**
+            - **Shift**: Name of the shift (e.g., "Morning Shift", "Opening")
+            - **Day**: Day of the week (Monday, Tuesday, etc.)
+            - **Start_Time**: Start time in 24-hour format (8:00, 14:30) or 12-hour (8:00am, 2:30pm)
+            - **End_Time**: End time in same format as start time
+            - **Job_Type**: Type of job/role needed (optional, defaults to "General")
+            - **Required_People**: Number of people needed for this shift (optional, defaults to 1)
+            """)
         
         if shifts_file is not None:
             try:
@@ -100,7 +194,7 @@ def upload_data_page():
                 
             except Exception as e:
                 st.error(f"❌ Error processing shifts file: {str(e)}")
-                st.info("📋 Expected format: Columns should include 'Shift', 'Day', 'Start_Time', 'End_Time', 'Job_Type', 'Required_People'")
+                st.info("💡 Click 'View Expected Format' above to see the required column structure")
     
     # Show upload status
     st.markdown("---")
