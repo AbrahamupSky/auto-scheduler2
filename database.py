@@ -1,0 +1,408 @@
+import os
+import pandas as pd
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Text, Boolean, ForeignKey
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, relationship
+from datetime import datetime
+import json
+
+# Database configuration
+DATABASE_URL = os.getenv('DATABASE_URL')
+engine = create_engine(DATABASE_URL)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+# Database Models
+class Team(Base):
+    __tablename__ = "teams"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    employees = relationship("Employee", back_populates="team")
+    schedules = relationship("Schedule", back_populates="team")
+
+class Employee(Base):
+    __tablename__ = "employees"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, index=True)
+    team_id = Column(Integer, ForeignKey("teams.id"))
+    job_capabilities = Column(Text)  # JSON string of capabilities
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    team = relationship("Team", back_populates="employees")
+    availability = relationship("Availability", back_populates="employee")
+    assignments = relationship("Assignment", back_populates="employee")
+
+class Availability(Base):
+    __tablename__ = "availability"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"))
+    day_of_week = Column(String)  # Monday, Tuesday, etc.
+    start_time = Column(String)
+    end_time = Column(String)
+    is_available = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    employee = relationship("Employee", back_populates="availability")
+
+class Shift(Base):
+    __tablename__ = "shifts"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String)
+    day_of_week = Column(String)
+    start_time = Column(String)
+    end_time = Column(String)
+    job_type = Column(String, default="General")
+    required_people = Column(Integer, default=1)
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    assignments = relationship("Assignment", back_populates="shift")
+
+class Schedule(Base):
+    __tablename__ = "schedules"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    team_id = Column(Integer, ForeignKey("teams.id"))
+    name = Column(String)
+    start_date = Column(DateTime)
+    end_date = Column(DateTime)
+    optimization_priority = Column(String)
+    allow_overtime = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    team = relationship("Team", back_populates="schedules")
+    assignments = relationship("Assignment", back_populates="schedule")
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    schedule_id = Column(Integer, ForeignKey("schedules.id"))
+    employee_id = Column(Integer, ForeignKey("employees.id"))
+    shift_id = Column(Integer, ForeignKey("shifts.id"))
+    assignment_date = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    schedule = relationship("Schedule", back_populates="assignments")
+    employee = relationship("Employee", back_populates="assignments")
+    shift = relationship("Shift", back_populates="assignments")
+
+class IrregularEvent(Base):
+    __tablename__ = "irregular_events"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"))
+    event_type = Column(String)
+    event_date = Column(DateTime)
+    start_time = Column(String)
+    end_time = Column(String)
+    description = Column(Text)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    employee = relationship("Employee")
+
+# Database operations class
+class DatabaseManager:
+    def __init__(self):
+        self.engine = engine
+        self.SessionLocal = SessionLocal
+        
+    def create_tables(self):
+        """Create all database tables"""
+        Base.metadata.create_all(bind=self.engine)
+    
+    def get_session(self):
+        """Get database session"""
+        return self.SessionLocal()
+    
+    def save_team_data(self, team_name, availability_df, shifts_df):
+        """Save team availability and shift data to database"""
+        session = self.get_session()
+        try:
+            # Create or get team
+            team = session.query(Team).filter(Team.name == team_name).first()
+            if not team:
+                team = Team(name=team_name)
+                session.add(team)
+                session.commit()
+            
+            # Save employees and availability
+            for _, row in availability_df.iterrows():
+                employee = session.query(Employee).filter(
+                    Employee.name == row['Name'], 
+                    Employee.team_id == team.id
+                ).first()
+                
+                if not employee:
+                    employee = Employee(
+                        name=row['Name'],
+                        team_id=team.id,
+                        job_capabilities=json.dumps(["General"])
+                    )
+                    session.add(employee)
+                    session.commit()
+                
+                # Clear existing availability
+                session.query(Availability).filter(
+                    Availability.employee_id == employee.id
+                ).delete()
+                
+                # Save new availability
+                days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+                for day in days:
+                    if day in row and row[day]:
+                        availability_str = str(row[day]).strip()
+                        if availability_str and availability_str.lower() not in ['off', 'unavailable', 'nan']:
+                            # Parse time range
+                            start_time, end_time = self._parse_availability_time(availability_str)
+                            
+                            availability = Availability(
+                                employee_id=employee.id,
+                                day_of_week=day,
+                                start_time=start_time,
+                                end_time=end_time,
+                                is_available=True
+                            )
+                            session.add(availability)
+            
+            # Save shifts
+            session.query(Shift).filter(Shift.active == True).update({Shift.active: False})
+            
+            for _, row in shifts_df.iterrows():
+                shift = Shift(
+                    name=row['Shift'],
+                    day_of_week=row['Day'],
+                    start_time=str(row['Start_Time']),
+                    end_time=str(row['End_Time']),
+                    job_type=row.get('Job_Type', 'General'),
+                    required_people=int(row.get('Required_People', 1))
+                )
+                session.add(shift)
+            
+            session.commit()
+            return team.id
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
+    def save_irregular_events(self, team_id, events_list):
+        """Save irregular events to database"""
+        session = self.get_session()
+        try:
+            for event in events_list:
+                # Find employee
+                employee = session.query(Employee).filter(
+                    Employee.name == event['person'],
+                    Employee.team_id == team_id
+                ).first()
+                
+                if employee:
+                    irregular_event = IrregularEvent(
+                        employee_id=employee.id,
+                        event_type=event['type'],
+                        event_date=event['date'],
+                        start_time=str(event['start_time']),
+                        end_time=str(event['end_time']),
+                        description=event.get('description', '')
+                    )
+                    session.add(irregular_event)
+            
+            session.commit()
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
+    def save_schedule(self, team_id, schedule_df, schedule_name, start_date, end_date, optimization_priority, allow_overtime):
+        """Save generated schedule to database"""
+        session = self.get_session()
+        try:
+            # Create schedule record
+            schedule = Schedule(
+                team_id=team_id,
+                name=schedule_name,
+                start_date=start_date,
+                end_date=end_date,
+                optimization_priority=optimization_priority,
+                allow_overtime=allow_overtime
+            )
+            session.add(schedule)
+            session.commit()
+            
+            # Save assignments
+            date_range = pd.date_range(start=start_date, end=end_date, freq='D')
+            
+            for person in schedule_df.index:
+                employee = session.query(Employee).filter(
+                    Employee.name == person,
+                    Employee.team_id == team_id
+                ).first()
+                
+                if employee:
+                    for i, date in enumerate(date_range):
+                        col_name = date.strftime('%A %m/%d')
+                        if col_name in schedule_df.columns:
+                            assignment_str = schedule_df.loc[person, col_name]
+                            
+                            if pd.notna(assignment_str) and assignment_str:
+                                # Parse multiple assignments
+                                assignments = assignment_str.split(';')
+                                for assign in assignments:
+                                    assign = assign.strip()
+                                    if assign:
+                                        # Find matching shift
+                                        shift_name = assign.split('(')[0].strip()
+                                        shift = session.query(Shift).filter(
+                                            Shift.name == shift_name,
+                                            Shift.day_of_week == date.strftime('%A')
+                                        ).first()
+                                        
+                                        if shift:
+                                            assignment = Assignment(
+                                                schedule_id=schedule.id,
+                                                employee_id=employee.id,
+                                                shift_id=shift.id,
+                                                assignment_date=date
+                                            )
+                                            session.add(assignment)
+            
+            session.commit()
+            return schedule.id
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
+    def get_saved_schedules(self, team_id):
+        """Get all saved schedules for a team"""
+        session = self.get_session()
+        try:
+            schedules = session.query(Schedule).filter(
+                Schedule.team_id == team_id
+            ).order_by(Schedule.created_at.desc()).all()
+            
+            schedule_list = []
+            for schedule in schedules:
+                schedule_list.append({
+                    'id': schedule.id,
+                    'name': schedule.name,
+                    'start_date': schedule.start_date,
+                    'end_date': schedule.end_date,
+                    'created_at': schedule.created_at,
+                    'optimization_priority': schedule.optimization_priority
+                })
+            
+            return schedule_list
+            
+        finally:
+            session.close()
+    
+    def load_schedule(self, schedule_id):
+        """Load a saved schedule"""
+        session = self.get_session()
+        try:
+            schedule = session.query(Schedule).filter(Schedule.id == schedule_id).first()
+            if not schedule:
+                return None
+            
+            assignments = session.query(Assignment).filter(
+                Assignment.schedule_id == schedule_id
+            ).all()
+            
+            # Convert to DataFrame format
+            date_range = pd.date_range(start=schedule.start_date, end=schedule.end_date, freq='D')
+            employees = session.query(Employee).filter(Employee.team_id == schedule.team_id).all()
+            
+            schedule_df = pd.DataFrame(
+                index=[emp.name for emp in employees],
+                columns=[date.strftime('%A %m/%d') for date in date_range]
+            )
+            
+            for assignment in assignments:
+                employee_name = assignment.employee.name
+                date_str = assignment.assignment_date.strftime('%A %m/%d')
+                shift_info = f"{assignment.shift.name} ({assignment.shift.start_time}-{assignment.shift.end_time})"
+                
+                if pd.isna(schedule_df.loc[employee_name, date_str]):
+                    schedule_df.loc[employee_name, date_str] = shift_info
+                else:
+                    schedule_df.loc[employee_name, date_str] += f"; {shift_info}"
+            
+            return schedule_df
+            
+        finally:
+            session.close()
+    
+    def get_teams(self):
+        """Get all teams"""
+        session = self.get_session()
+        try:
+            teams = session.query(Team).all()
+            return [{'id': team.id, 'name': team.name} for team in teams]
+        finally:
+            session.close()
+    
+    def _parse_availability_time(self, time_str):
+        """Parse availability time string"""
+        time_str = time_str.lower().strip()
+        
+        if 'all day' in time_str or 'anytime' in time_str:
+            return '00:00', '23:59'
+        
+        if '-' in time_str:
+            parts = time_str.split('-')
+            if len(parts) == 2:
+                start = self._normalize_time(parts[0].strip())
+                end = self._normalize_time(parts[1].strip())
+                return start, end
+        
+        return '00:00', '23:59'
+    
+    def _normalize_time(self, time_str):
+        """Normalize time string to 24-hour format"""
+        time_str = time_str.lower().strip()
+        
+        if 'am' in time_str or 'pm' in time_str:
+            is_pm = 'pm' in time_str
+            time_str = time_str.replace('am', '').replace('pm', '').strip()
+            
+            if ':' in time_str:
+                hour, minute = time_str.split(':')
+                hour = int(hour)
+                minute = int(minute)
+            else:
+                hour = int(time_str)
+                minute = 0
+            
+            if is_pm and hour != 12:
+                hour += 12
+            elif not is_pm and hour == 12:
+                hour = 0
+            
+            return f"{hour:02d}:{minute:02d}"
+        
+        return time_str if ':' in time_str else f"{time_str}:00"
+
+# Initialize database
+db_manager = DatabaseManager()

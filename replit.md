@@ -21,6 +21,12 @@ Preferred communication style: Simple, everyday language.
 - **Data Processing**: Dedicated `DataProcessor` class for file validation and cleaning
 - **Scheduling Logic**: `TeamScheduler` class implementing optimization algorithms
 - **Utilities**: Helper functions for file operations and data export
+- **Database Layer**: PostgreSQL database with SQLAlchemy ORM for persistent data storage
+
+### Database Architecture
+- **Database**: PostgreSQL with SQLAlchemy ORM
+- **Models**: Teams, Employees, Availability, Shifts, Schedules, Assignments, Irregular Events
+- **Features**: Persistent storage, team management, schedule history, data relationships
 
 ### Data Processing Pipeline
 1. **File Upload**: Supports CSV and Excel formats

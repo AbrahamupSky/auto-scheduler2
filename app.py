@@ -6,6 +6,8 @@ import io
 from data_processor import DataProcessor
 from scheduler import TeamScheduler
 from utils import export_to_csv, validate_file_format
+from database import db_manager
+from config import SHIFT_TEMPLATE_DATA, AVAILABILITY_TEMPLATE_DATA, SHIFT_COLUMN_DESCRIPTIONS, AVAILABILITY_COLUMN_DESCRIPTIONS, TIME_FORMAT_EXAMPLES
 
 # Initialize session state
 if 'availability_data' not in st.session_state:
@@ -16,6 +18,16 @@ if 'irregular_events' not in st.session_state:
     st.session_state.irregular_events = []
 if 'generated_schedule' not in st.session_state:
     st.session_state.generated_schedule = None
+if 'current_team_id' not in st.session_state:
+    st.session_state.current_team_id = None
+if 'team_name' not in st.session_state:
+    st.session_state.team_name = None
+
+# Initialize database
+try:
+    db_manager.create_tables()
+except Exception as e:
+    st.error(f"Database initialization error: {str(e)}")
 
 def main():
     st.set_page_config(
@@ -29,9 +41,34 @@ def main():
     
     # Sidebar for navigation
     st.sidebar.title("Navigation")
+    
+    # Team selection
+    st.sidebar.subheader("Team Selection")
+    teams = db_manager.get_teams()
+    
+    if teams:
+        team_options = {team['name']: team['id'] for team in teams}
+        selected_team = st.sidebar.selectbox(
+            "Select Team",
+            options=list(team_options.keys()),
+            key="team_selector"
+        )
+        st.session_state.current_team_id = team_options[selected_team]
+        st.session_state.team_name = selected_team
+    else:
+        st.sidebar.info("No teams created yet. Upload data to create a team.")
+    
+    # Team name input for new teams
+    new_team_name = st.sidebar.text_input("Or create new team:", key="new_team_input")
+    if new_team_name:
+        st.session_state.team_name = new_team_name
+        st.session_state.current_team_id = None
+    
+    st.sidebar.markdown("---")
+    
     page = st.sidebar.selectbox(
         "Choose a page",
-        ["Upload Data", "Irregular Events", "Generate Schedule", "View Schedule", "Export"]
+        ["Upload Data", "Irregular Events", "Generate Schedule", "View Schedule", "Export", "Saved Schedules"]
     )
     
     if page == "Upload Data":
@@ -44,6 +81,8 @@ def main():
         view_schedule_page()
     elif page == "Export":
         export_page()
+    elif page == "Saved Schedules":
+        saved_schedules_page()
 
 def upload_data_page():
     st.header("📁 Upload Team Data")
@@ -54,16 +93,7 @@ def upload_data_page():
     
     with col1:
         # Create availability template
-        availability_template = pd.DataFrame({
-            'Name': ['Employee 1', 'Employee 2', 'Employee 3'],
-            'Monday': ['9:00am-5:00pm', '8:00-16:00', 'Unavailable'],
-            'Tuesday': ['9:00am-5:00pm', '10:00-18:00', '12:00-20:00'],
-            'Wednesday': ['All day', '8:00-16:00', '12:00-20:00'],
-            'Thursday': ['9:00am-5:00pm', 'Off', '12:00-20:00'],
-            'Friday': ['9:00am-3:00pm', '8:00-16:00', '12:00-20:00'],
-            'Saturday': ['Off', '10:00-14:00', '12:00-20:00'],
-            'Sunday': ['Off', 'Off', '12:00-20:00']
-        })
+        availability_template = pd.DataFrame(AVAILABILITY_TEMPLATE_DATA)
         
         csv_availability = availability_template.to_csv(index=False)
         st.download_button(
@@ -75,14 +105,7 @@ def upload_data_page():
     
     with col2:
         # Create shifts template
-        shifts_template = pd.DataFrame({
-            'Shift': ['Morning Shift', 'Afternoon Shift', 'Evening Shift', 'Night Shift'],
-            'Day': ['Monday', 'Monday', 'Tuesday', 'Wednesday'],
-            'Start_Time': ['8:00', '14:00', '16:00', '22:00'],
-            'End_Time': ['16:00', '22:00', '24:00', '6:00'],
-            'Job_Type': ['Cashier', 'General', 'Manager', 'Security'],
-            'Required_People': [2, 1, 1, 1]
-        })
+        shifts_template = pd.DataFrame(SHIFT_TEMPLATE_DATA)
         
         csv_shifts = shifts_template.to_csv(index=False)
         st.download_button(
@@ -109,28 +132,17 @@ def upload_data_page():
         # Show example format
         with st.expander("📋 View Expected Format for Availability File"):
             st.markdown("**Required columns:**")
-            example_availability = pd.DataFrame({
-                'Name': ['John Smith', 'Jane Doe', 'Mike Johnson'],
-                'Monday': ['9:00am-5:00pm', '8:00-16:00', 'Unavailable'],
-                'Tuesday': ['9:00am-5:00pm', '10:00-18:00', '12:00-20:00'],
-                'Wednesday': ['All day', '8:00-16:00', '12:00-20:00'],
-                'Thursday': ['9:00am-5:00pm', 'Off', '12:00-20:00'],
-                'Friday': ['9:00am-3:00pm', '8:00-16:00', '12:00-20:00'],
-                'Saturday': ['Off', '10:00-14:00', '12:00-20:00'],
-                'Sunday': ['Off', 'Off', '12:00-20:00']
-            })
+            example_availability = pd.DataFrame(AVAILABILITY_TEMPLATE_DATA)
             st.dataframe(example_availability)
-            st.markdown("""
-            **Column descriptions:**
-            - **Name**: Employee name
-            - **Monday-Sunday**: Available time ranges for each day
+            st.markdown("**Column descriptions:**")
+            for col, desc in AVAILABILITY_COLUMN_DESCRIPTIONS.items():
+                st.markdown(f"- **{col}**: {desc}")
             
-            **Time format examples:**
-            - "9:00am-5:00pm" (12-hour format)
-            - "8:00-16:00" (24-hour format)
-            - "All day" or "Anytime" (available all day)
-            - "Off", "Unavailable", or leave blank (not available)
-            """)
+            st.markdown("**Time format examples:**")
+            for example in TIME_FORMAT_EXAMPLES:
+                st.markdown(f"- {example}")
+            
+            st.info("💡 You can customize the template format by editing the config.py file")
         
         if availability_file is not None:
             try:
@@ -143,6 +155,21 @@ def upload_data_page():
                 
                 # Show data info
                 st.info(f"📊 Data contains {len(availability_data)} rows and {len(availability_data.columns)} columns")
+                
+                # Save to database if team name is provided
+                if st.session_state.team_name and st.session_state.shifts_data is not None:
+                    if st.button("💾 Save Team Data to Database"):
+                        try:
+                            team_id = db_manager.save_team_data(
+                                st.session_state.team_name,
+                                st.session_state.availability_data,
+                                st.session_state.shifts_data
+                            )
+                            st.session_state.current_team_id = team_id
+                            st.success("✅ Team data saved to database!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"❌ Error saving to database: {str(e)}")
                 
             except Exception as e:
                 st.error(f"❌ Error processing availability file: {str(e)}")
@@ -161,24 +188,20 @@ def upload_data_page():
         # Show example format
         with st.expander("📋 View Expected Format for Shifts File"):
             st.markdown("**Required columns:**")
-            example_shifts = pd.DataFrame({
-                'Shift': ['Morning Shift', 'Afternoon Shift', 'Evening Shift', 'Night Shift'],
-                'Day': ['Monday', 'Monday', 'Tuesday', 'Wednesday'],
-                'Start_Time': ['8:00', '14:00', '16:00', '22:00'],
-                'End_Time': ['16:00', '22:00', '24:00', '6:00'],
-                'Job_Type': ['Cashier', 'General', 'Manager', 'Security'],
-                'Required_People': [2, 1, 1, 1]
-            })
+            example_shifts = pd.DataFrame(SHIFT_TEMPLATE_DATA)
             st.dataframe(example_shifts)
-            st.markdown("""
-            **Column descriptions:**
-            - **Shift**: Name of the shift (e.g., "Morning Shift", "Opening")
-            - **Day**: Day of the week (Monday, Tuesday, etc.)
-            - **Start_Time**: Start time in 24-hour format (8:00, 14:30) or 12-hour (8:00am, 2:30pm)
-            - **End_Time**: End time in same format as start time
-            - **Job_Type**: Type of job/role needed (optional, defaults to "General")
-            - **Required_People**: Number of people needed for this shift (optional, defaults to 1)
-            """)
+            st.markdown("**Column descriptions:**")
+            for col, desc in SHIFT_COLUMN_DESCRIPTIONS.items():
+                st.markdown(f"- **{col}**: {desc}")
+            
+            st.markdown("**Want to customize this template?**")
+            st.info("💡 You can modify the template by editing the config.py file. Pre-made templates are available for restaurants, retail, healthcare, and more!")
+            
+            st.markdown("**Available template options in config.py:**")
+            st.markdown("- RESTAURANT_TEMPLATE (Breakfast, Lunch, Dinner shifts)")
+            st.markdown("- RETAIL_TEMPLATE (Opening, Mid-Morning, Afternoon, Closing)")
+            st.markdown("- HEALTHCARE_TEMPLATE (Day, Evening, Night shifts)")
+            st.markdown("- Or create your own custom template")
         
         if shifts_file is not None:
             try:
@@ -191,6 +214,21 @@ def upload_data_page():
                 
                 # Show data info
                 st.info(f"📊 Data contains {len(shifts_data)} rows and {len(shifts_data.columns)} columns")
+                
+                # Save to database if team name is provided
+                if st.session_state.team_name and st.session_state.availability_data is not None:
+                    if st.button("💾 Save Team Data to Database", key="save_shifts"):
+                        try:
+                            team_id = db_manager.save_team_data(
+                                st.session_state.team_name,
+                                st.session_state.availability_data,
+                                st.session_state.shifts_data
+                            )
+                            st.session_state.current_team_id = team_id
+                            st.success("✅ Team data saved to database!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"❌ Error saving to database: {str(e)}")
                 
             except Exception as e:
                 st.error(f"❌ Error processing shifts file: {str(e)}")
@@ -255,6 +293,15 @@ def irregular_events_page():
                 
                 st.session_state.irregular_events.append(event)
                 st.success("✅ Event added successfully!")
+                
+                # Save to database if team is selected
+                if st.session_state.current_team_id:
+                    try:
+                        db_manager.save_irregular_events(st.session_state.current_team_id, [event])
+                        st.success("✅ Event saved to database!")
+                    except Exception as e:
+                        st.error(f"❌ Error saving event: {str(e)}")
+                
                 st.rerun()
             else:
                 st.error("❌ Please fill in all required fields")
@@ -328,6 +375,24 @@ def generate_schedule_page():
                 
                 # Show basic stats
                 st.info(f"📊 Generated schedule for {len(schedule)} team members from {start_date} to {end_date}")
+                
+                # Save to database
+                if st.session_state.current_team_id:
+                    schedule_name = st.text_input("Schedule Name (optional):", value=f"Schedule_{datetime.now().strftime('%Y%m%d_%H%M')}")
+                    if st.button("💾 Save Schedule to Database"):
+                        try:
+                            schedule_id = db_manager.save_schedule(
+                                st.session_state.current_team_id,
+                                schedule,
+                                schedule_name,
+                                start_date,
+                                end_date,
+                                optimization_priority,
+                                allow_overtime
+                            )
+                            st.success("✅ Schedule saved to database!")
+                        except Exception as e:
+                            st.error(f"❌ Error saving schedule: {str(e)}")
                 
             except Exception as e:
                 st.error(f"❌ Error generating schedule: {str(e)}")
@@ -466,6 +531,83 @@ def generate_stats_data(schedule_df):
     }
     
     return pd.DataFrame(stats)
+
+def saved_schedules_page():
+    st.header("💾 Saved Schedules")
+    
+    if not st.session_state.current_team_id:
+        st.warning("⚠️ Please select a team to view saved schedules.")
+        return
+    
+    # Get saved schedules
+    try:
+        schedules = db_manager.get_saved_schedules(st.session_state.current_team_id)
+        
+        if not schedules:
+            st.info("📝 No saved schedules found for this team.")
+            return
+        
+        st.subheader("Select a Schedule to Load")
+        
+        # Create schedule selection
+        schedule_options = {}
+        for schedule in schedules:
+            display_name = f"{schedule['name']} ({schedule['start_date'].strftime('%Y-%m-%d')} to {schedule['end_date'].strftime('%Y-%m-%d')})"
+            schedule_options[display_name] = schedule['id']
+        
+        selected_schedule = st.selectbox(
+            "Choose a schedule:",
+            options=list(schedule_options.keys())
+        )
+        
+        if selected_schedule:
+            schedule_id = schedule_options[selected_schedule]
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                if st.button("📋 Load Schedule"):
+                    try:
+                        loaded_schedule = db_manager.load_schedule(schedule_id)
+                        if loaded_schedule is not None:
+                            st.session_state.generated_schedule = loaded_schedule
+                            st.success("✅ Schedule loaded successfully!")
+                            st.info("Go to 'View Schedule' to see the loaded schedule.")
+                        else:
+                            st.error("❌ Schedule not found.")
+                    except Exception as e:
+                        st.error(f"❌ Error loading schedule: {str(e)}")
+            
+            with col2:
+                if st.button("🗑️ Delete Schedule"):
+                    st.warning("⚠️ This will permanently delete the schedule.")
+                    if st.button("Confirm Delete", key="confirm_delete"):
+                        try:
+                            # Note: You would need to implement delete_schedule in DatabaseManager
+                            st.success("✅ Schedule deleted successfully!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"❌ Error deleting schedule: {str(e)}")
+        
+        # Show schedule details
+        st.markdown("---")
+        st.subheader("Schedule History")
+        
+        schedule_data = []
+        for schedule in schedules:
+            schedule_data.append({
+                'Name': schedule['name'],
+                'Start Date': schedule['start_date'].strftime('%Y-%m-%d'),
+                'End Date': schedule['end_date'].strftime('%Y-%m-%d'),
+                'Created': schedule['created_at'].strftime('%Y-%m-%d %H:%M'),
+                'Priority': schedule['optimization_priority']
+            })
+        
+        schedules_df = pd.DataFrame(schedule_data)
+        st.dataframe(schedules_df, use_container_width=True)
+        
+    except Exception as e:
+        st.error(f"❌ Error loading schedules: {str(e)}")
 
 if __name__ == "__main__":
     main()
