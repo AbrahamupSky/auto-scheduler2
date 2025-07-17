@@ -89,7 +89,7 @@ def upload_data_page():
     
     # Download templates section
     st.subheader("📥 Download Templates")
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns(3)
     
     with col1:
         # Create availability template
@@ -115,7 +115,32 @@ def upload_data_page():
             mime="text/csv"
         )
     
+    with col3:
+        # Create sample schedule output template
+        sample_schedule = pd.DataFrame({
+            'Name': ['John Smith', 'Jane Doe', 'Mike Johnson'],
+            'Monday Start': ['8:00', '12:00', ''],
+            'Monday End': ['16:00', '20:00', ''],
+            'Tuesday Start': ['', '8:00', '17:00'],
+            'Tuesday End': ['', '16:00', '23:00'],
+            'Wednesday Start': ['12:00', '', '17:00'],
+            'Wednesday End': ['20:00', '', '23:00'],
+            'Thursday Start': ['8:00', '12:00', ''],
+            'Thursday End': ['16:00', '20:00', ''],
+            'Friday Start': ['', '8:00', '17:00'],
+            'Friday End': ['', '16:00', '23:00']
+        })
+        
+        csv_sample = sample_schedule.to_csv(index=False)
+        st.download_button(
+            label="Download Sample Schedule Output",
+            data=csv_sample,
+            file_name="sample_schedule_output.csv",
+            mime="text/csv"
+        )
+    
     st.markdown("---")
+    st.info("💡 The generated schedule will have separate 'Start' and 'End' columns for each day, making it easy to copy into your scheduling software.")
     
     col1, col2 = st.columns(2)
     

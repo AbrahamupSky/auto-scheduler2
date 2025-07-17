@@ -4,12 +4,12 @@
 # You can modify these values to match your specific needs
 
 SHIFT_TEMPLATE_DATA = {
-    'Shift': ['Opening', 'Mid-Day', 'Closing', 'Weekend'],
-    'Day': ['Monday', 'Tuesday', 'Monday', 'Saturday'],
-    'Start_Time': ['8:00', '12:00', '17:00', '10:00'],
-    'End_Time': ['16:00', '20:00', '23:00', '18:00'],
-    'Job_Type': ['General', 'General', 'General', 'General'],
-    'Required_People': [2, 1, 2, 1]
+    'Shift': ['Opening', 'Mid-Day', 'Closing', 'Weekend', 'Evening', 'Morning'],
+    'Day': ['Monday', 'Tuesday', 'Monday', 'Saturday', 'Wednesday', 'Thursday'],
+    'Start_Time': ['8:00', '12:00', '17:00', '10:00', '18:00', '7:00'],
+    'End_Time': ['16:00', '20:00', '23:00', '18:00', '22:00', '15:00'],
+    'Job_Type': ['General', 'General', 'General', 'General', 'General', 'General'],
+    'Required_People': [2, 1, 2, 1, 1, 2]
 }
 
 # Alternative template examples - uncomment and modify as needed:
