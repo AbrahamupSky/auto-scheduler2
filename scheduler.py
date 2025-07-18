@@ -120,6 +120,7 @@ class TeamScheduler:
         """Assign shifts for a specific day"""
         assignments = {}
         assigned_people = set()  # Track who has been assigned
+        assigned_people_by_job = {}  # Track assignments by job type to prevent duplicates
         
         # People with rule-following irregular events that create time conflicts are considered "pre-assigned" for workload balancing
         if irregular_assignments:
@@ -136,6 +137,8 @@ class TeamScheduler:
         day_shifts = day_shifts.sort_values('Start_Time')
         
         for _, shift in day_shifts.iterrows():
+            job_type = shift.get('Job_Type', 'General')
+            
             # Find available people for this shift
             available_people = self._find_available_people(
                 shift, 
@@ -150,6 +153,12 @@ class TeamScheduler:
                 unassigned_people = [p for p in available_people if p not in assigned_people]
                 if unassigned_people:
                     available_people = unassigned_people
+            
+            # For prep shifts, prevent assigning multiple prep shifts to the same person
+            if job_type == 'Prep':
+                # Remove people who already have a prep shift today
+                if job_type in assigned_people_by_job:
+                    available_people = [p for p in available_people if p not in assigned_people_by_job[job_type]]
             
             # Select best candidates based on optimization priority
             selected_people = self._select_best_candidates(
@@ -172,6 +181,11 @@ class TeamScheduler:
                 else:
                     assignments[person] = shift_assignment
                 assigned_people.add(person)  # Mark person as assigned
+                
+                # Track assignment by job type to prevent duplicates
+                if job_type not in assigned_people_by_job:
+                    assigned_people_by_job[job_type] = set()
+                assigned_people_by_job[job_type].add(person)
         
         return assignments
     
@@ -180,29 +194,29 @@ class TeamScheduler:
         job_type = shift.get('Job_Type', 'General')
         shift_name = shift.get('Shift', 'Shift')
         
-        # Create meaningful descriptions based on job type and shift name
-        if 'Leadership' in shift_name:
-            if job_type == 'FOH':
-                return "FOH Leadership"
-            elif job_type == 'BOH':
-                return "BOH Leadership"
-            elif job_type == 'Prep':
+        # Create meaningful descriptions based on job type
+        # For prep, truck, and other job types, use simple names unless explicitly leadership
+        if job_type == 'Prep':
+            # Only call it "Prep Leadership" if it's explicitly a leadership-only shift
+            if 'Leadership' in shift_name and 'Team Member' not in shift_name:
                 return "Prep Leadership"
-            elif job_type == 'Truck':
+            else:
+                return "Prep"
+        elif job_type == 'Truck':
+            # Only call it "Truck Leadership" if it's explicitly a leadership-only shift  
+            if 'Leadership' in shift_name and 'Team Member' not in shift_name:
                 return "Truck Leadership"
             else:
-                return f"{job_type} Leadership"
-        elif job_type == 'Prep':
-            return "Prep"
-        elif job_type == 'Truck':
-            return "Truck"
+                return "Truck"
         elif job_type == 'FOH':
-            return "FOH"
+            # FOH shifts are typically leadership positions
+            return "FOH Leadership"
         elif job_type == 'BOH':
-            return "BOH"
+            # BOH shifts are typically leadership positions
+            return "BOH Leadership"
         else:
-            # Use the shift name as fallback
-            return shift_name
+            # For other job types, use the job type name
+            return job_type
     
     def _find_available_people(self, shift, date, current_assignments, irregular_assignments=None):
         """Find people available for a specific shift"""
