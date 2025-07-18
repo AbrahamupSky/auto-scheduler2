@@ -163,7 +163,9 @@ class DataProcessor:
         
         for _, row in availability_df.iterrows():
             name = row['Name']
-            position = row.get('Position', '').strip()
+            position = row.get('Position', '')
+            # Convert to string and strip, handling NaN and None values
+            position = str(position).strip() if position is not None and str(position) != 'nan' else ''
             qualifications[name] = position
         
         return qualifications
@@ -172,18 +174,25 @@ class DataProcessor:
         """Check if a person is qualified for leadership shifts"""
         for _, row in availability_df.iterrows():
             if row['Name'] == person_name:
-                position = row.get('Position', '').strip()
+                position = row.get('Position', '')
+                # Convert to string and strip, handling NaN and None values
+                position = str(position).strip() if position is not None and str(position) != 'nan' else ''
                 # Only Directors and Team Leaders can work leadership shifts
                 return position in ['Director', 'Team Leader']
         return False
     
     def parse_availability_time(self, time_str):
         """Parse availability time string into structured format"""
-        if not time_str or time_str.strip() == '':
+        if not time_str or pd.isna(time_str):
+            return None
+        
+        # Convert to string and handle NaN values
+        time_str = str(time_str).strip()
+        if time_str == '' or time_str == 'nan':
             return None
         
         # Handle various time formats
-        time_str = time_str.strip().lower()
+        time_str = time_str.lower()
         
         # Simple availability parsing
         if 'unavailable' in time_str or 'off' in time_str:
@@ -212,7 +221,11 @@ class DataProcessor:
     
     def _parse_time(self, time_str):
         """Parse individual time string with error handling"""
-        time_str = time_str.strip().lower()
+        # Handle NaN and None values
+        if pd.isna(time_str) or time_str is None:
+            return "00:00"
+        
+        time_str = str(time_str).strip().lower()
         
         # Handle malformed entries like '11a' by fixing them
         if time_str.endswith('a') and not time_str.endswith('am'):

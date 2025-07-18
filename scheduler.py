@@ -109,7 +109,12 @@ class TeamScheduler:
             days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
             for day in days:
                 if day in row:
-                    availability = self.processor.parse_availability_time(row[day])
+                    day_value = row[day]
+                    # Handle NaN values from database
+                    if pd.isna(day_value) or day_value is None:
+                        availability = None
+                    else:
+                        availability = self.processor.parse_availability_time(day_value)
                     parsed[person][day] = availability
         
         return parsed
