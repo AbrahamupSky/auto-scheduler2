@@ -25,6 +25,9 @@ if 'team_name' not in st.session_state:
     st.session_state.team_name = None
 if 'scheduling_rules' not in st.session_state:
     st.session_state.scheduling_rules = SchedulingRules()
+else:
+    # Ensure existing rules are converted to new format
+    st.session_state.scheduling_rules._convert_old_rules_format()
 
 # Initialize database
 try:

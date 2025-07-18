@@ -9,6 +9,8 @@ class SchedulingRules:
         self.rules = self._load_default_rules()
         if rules_data:
             self.rules.update(rules_data)
+        # Convert any old format rules to new format
+        self._convert_old_rules_format()
     
     def _load_default_rules(self):
         """Load default scheduling rules"""
@@ -73,6 +75,39 @@ class SchedulingRules:
                     except ValueError:
                         return value
         return value
+    
+    def _convert_old_rules_format(self):
+        """Convert old format rules to new format"""
+        for rule_name, rule_data in self.rules.items():
+            if not isinstance(rule_data, dict) or 'enabled' not in rule_data:
+                # This is old format, convert it
+                self.rules[rule_name] = {
+                    'value': rule_data,
+                    'enabled': True,
+                    'description': self._get_rule_description(rule_name)
+                }
+    
+    def _get_rule_description(self, rule_name):
+        """Get description for a rule"""
+        descriptions = {
+            'max_shifts_per_day': 'Maximum shifts per person per day',
+            'max_hours_per_day': 'Maximum hours per person per day',
+            'min_break_between_shifts': 'Minimum hours between shifts',
+            'max_consecutive_days': 'Maximum consecutive work days',
+            'min_hours_between_shifts': 'Minimum gap between shifts (hours)',
+            'max_weekly_hours': 'Maximum hours per person per week',
+            'min_staffing_per_shift': 'Minimum people required per shift',
+            'overtime_threshold': 'Daily overtime threshold (hours)',
+            'require_weekend_coverage': 'Require weekend shift coverage',
+            'allow_split_shifts': 'Allow split shifts in same day',
+            'max_opening_shifts_per_week': 'Max opening shifts per person per week',
+            'max_closing_shifts_per_week': 'Max closing shifts per person per week',
+            'enforce_availability_strict': 'Strict enforcement of availability times',
+            'allow_back_to_back_shifts': 'Allow consecutive shifts (clopen)',
+            'prefer_full_shifts': 'Prefer assigning full shifts over partial',
+            'balance_workload': 'Balance shifts evenly among team members'
+        }
+        return descriptions.get(rule_name, f"Rule: {rule_name}")
     
     def validate_assignment(self, person, shift, current_assignments, date):
         """Validate if a person can be assigned to a shift"""
@@ -212,6 +247,15 @@ class SchedulingRules:
     def toggle_rule(self, rule_name, enabled=None):
         """Toggle a rule on/off or set its enabled state"""
         if rule_name in self.rules:
+            # Convert old format to new format if needed
+            if not isinstance(self.rules[rule_name], dict) or 'enabled' not in self.rules[rule_name]:
+                old_value = self.rules[rule_name]
+                self.rules[rule_name] = {
+                    'value': old_value,
+                    'enabled': True,
+                    'description': f"Rule: {rule_name}"
+                }
+            
             if enabled is None:
                 self.rules[rule_name]['enabled'] = not self.rules[rule_name]['enabled']
             else:
@@ -222,29 +266,64 @@ class SchedulingRules:
     def update_rule_value(self, rule_name, value):
         """Update a rule's value"""
         if rule_name in self.rules:
-            self.rules[rule_name]['value'] = value
+            # Convert old format to new format if needed
+            if not isinstance(self.rules[rule_name], dict) or 'value' not in self.rules[rule_name]:
+                self.rules[rule_name] = {
+                    'value': value,
+                    'enabled': True,
+                    'description': f"Rule: {rule_name}"
+                }
+            else:
+                self.rules[rule_name]['value'] = value
             return True
         return False
     
     def get_rule_value(self, rule_name):
         """Get a rule's value if it's enabled, otherwise return None"""
-        if rule_name in self.rules and self.rules[rule_name]['enabled']:
-            return self.rules[rule_name]['value']
+        if rule_name in self.rules:
+            rule_data = self.rules[rule_name]
+            # Handle both old and new rule formats
+            if isinstance(rule_data, dict) and 'enabled' in rule_data:
+                # New format
+                if rule_data['enabled']:
+                    return rule_data['value']
+            else:
+                # Old format - assume enabled
+                return rule_data
         return None
     
     def is_rule_enabled(self, rule_name):
         """Check if a rule is enabled"""
-        return rule_name in self.rules and self.rules[rule_name]['enabled']
+        if rule_name in self.rules:
+            rule_data = self.rules[rule_name]
+            # Handle both old and new rule formats
+            if isinstance(rule_data, dict) and 'enabled' in rule_data:
+                # New format
+                return rule_data['enabled']
+            else:
+                # Old format - assume enabled
+                return True
+        return False
     
     def get_rules_summary(self):
         """Get a summary of all rules with their status"""
         summary = {}
         for rule_name, rule_data in self.rules.items():
-            summary[rule_name] = {
-                'enabled': rule_data['enabled'],
-                'value': rule_data['value'],
-                'description': rule_data['description']
-            }
+            # Handle both old and new rule formats
+            if isinstance(rule_data, dict) and 'enabled' in rule_data:
+                # New format
+                summary[rule_name] = {
+                    'enabled': rule_data['enabled'],
+                    'value': rule_data['value'],
+                    'description': rule_data['description']
+                }
+            else:
+                # Old format - convert to new format
+                summary[rule_name] = {
+                    'enabled': True,
+                    'value': rule_data,
+                    'description': f"Rule: {rule_name}"
+                }
         return summary
     
     def apply_rules_to_schedule(self, schedule, shifts_data):
