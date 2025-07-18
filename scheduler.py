@@ -46,24 +46,33 @@ class TeamScheduler:
                 start_col = f"{date_str} Start"
                 end_col = f"{date_str} End"
                 
+                # First, add irregular events for this day (these ignore normal rules)
+                irregular_assignments = self._get_irregular_events_for_day(date)
+                for person, event_info in irregular_assignments.items():
+                    schedule.loc[person, start_col] = event_info['start_time']
+                    schedule.loc[person, end_col] = event_info['end_time']
+                
                 # Get shifts for this day
                 day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
                 
-                # Assign shifts for this day
+                # Assign shifts for this day (irregular events are treated as exceptions)
                 day_assignments = self._assign_shifts_for_day(
                     day_shifts, 
                     date, 
                     optimization_priority, 
-                    allow_overtime
+                    allow_overtime,
+                    irregular_assignments  # Pass irregular events as exceptions
                 )
                 
-                # Update schedule with start and end times
+                # Update schedule with start and end times for regular shifts
                 for person, assignment in day_assignments.items():
                     if assignment:
-                        # Parse the assignment to extract start and end times
-                        start_time, end_time = self._parse_assignment_times(assignment)
-                        schedule.loc[person, start_col] = start_time
-                        schedule.loc[person, end_col] = end_time
+                        # Skip if person already has an irregular event
+                        if person not in irregular_assignments:
+                            # Parse the assignment to extract start and end times
+                            start_time, end_time = self._parse_assignment_times(assignment)
+                            schedule.loc[person, start_col] = start_time
+                            schedule.loc[person, end_col] = end_time
             
             return schedule
             
@@ -86,10 +95,21 @@ class TeamScheduler:
         
         return parsed
     
-    def _assign_shifts_for_day(self, day_shifts, date, optimization_priority, allow_overtime):
+    def _assign_shifts_for_day(self, day_shifts, date, optimization_priority, allow_overtime, irregular_assignments=None):
         """Assign shifts for a specific day"""
         assignments = {}
         assigned_people = set()  # Track who has been assigned
+        
+        # People with irregular events that ignore scheduling rules are considered "assigned" for workload balancing
+        if irregular_assignments:
+            for person in irregular_assignments.keys():
+                # Check if this person has a rule-ignoring event
+                for event in self.irregular_events:
+                    if (event['person'] == person and 
+                        event['date'] == date.date() and
+                        event.get('ignore_scheduling_rules', True)):  # Default to True for backward compatibility
+                        assigned_people.add(person)
+                        break
         
         # Sort shifts by priority (start time, required people, etc.)
         day_shifts = day_shifts.sort_values('Start_Time')
@@ -99,7 +119,8 @@ class TeamScheduler:
             available_people = self._find_available_people(
                 shift, 
                 date, 
-                assignments
+                assignments,
+                irregular_assignments
             )
             
             # Remove people who already have assignments to spread workload
@@ -129,12 +150,26 @@ class TeamScheduler:
         
         return assignments
     
-    def _find_available_people(self, shift, date, current_assignments):
+    def _find_available_people(self, shift, date, current_assignments, irregular_assignments=None):
         """Find people available for a specific shift"""
         available_people = []
         day_name = date.strftime('%A')
         
         for person in self.availability_data['Name'].unique():
+            # Skip people with irregular events that ignore scheduling rules (they're already "assigned" for the day)
+            if irregular_assignments and person in irregular_assignments:
+                # Check if this irregular event ignores scheduling rules
+                person_has_rule_ignoring_event = False
+                for event in self.irregular_events:
+                    if (event['person'] == person and 
+                        event['date'] == date.date() and
+                        event.get('ignore_scheduling_rules', True)):  # Default to True for backward compatibility
+                        person_has_rule_ignoring_event = True
+                        break
+                
+                if person_has_rule_ignoring_event:
+                    continue
+            
             # Check if person is available on this day
             if person in self.parsed_availability and day_name in self.parsed_availability[person]:
                 availability = self.parsed_availability[person][day_name]
@@ -165,6 +200,22 @@ class TeamScheduler:
         
         # For non-leadership shifts, all positions are qualified
         return True
+    
+    def _get_irregular_events_for_day(self, date):
+        """Get irregular events for a specific day"""
+        irregular_assignments = {}
+        
+        for event in self.irregular_events:
+            if event['date'] == date.date():
+                person = event['person']
+                irregular_assignments[person] = {
+                    'start_time': event['start_time'].strftime('%H:%M'),
+                    'end_time': event['end_time'].strftime('%H:%M'),
+                    'event_type': event['type'],
+                    'description': event.get('description', '')
+                }
+        
+        return irregular_assignments
     
     def _has_irregular_conflict(self, person, date, shift):
         """Check if person has irregular event conflict"""

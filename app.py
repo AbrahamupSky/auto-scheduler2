@@ -409,6 +409,19 @@ def irregular_events_page():
                 ["Meeting", "Time Off", "Training", "Special Assignment", "Holiday", "Company Event", "Other"]
             )
             event_date = st.date_input("Date")
+            
+            # Rule exception toggle
+            ignore_scheduling_rules = st.checkbox(
+                "Ignore scheduling rules for this event",
+                value=True,
+                help="If checked, this event will bypass normal scheduling constraints (like max shifts per day). If unchecked, it will count toward regular limits."
+            )
+            
+            # Add explanation
+            if ignore_scheduling_rules:
+                st.info("🔓 **Rule Exception**: This event will bypass normal scheduling rules and people with this event won't be assigned regular shifts.")
+            else:
+                st.warning("⚠️ **Follows Rules**: This event will count toward normal scheduling limits and people can still be assigned other shifts.")
         
         with col2:
             start_time = st.time_input("Start Time")
@@ -432,7 +445,8 @@ def irregular_events_page():
                         'end_time': end_time,
                         'description': description,
                         'group_type': selection_method,
-                        'group_identifier': group_description
+                        'group_identifier': group_description,
+                        'ignore_scheduling_rules': ignore_scheduling_rules
                     }
                     
                     st.session_state.irregular_events.append(event)
@@ -465,9 +479,25 @@ def irregular_events_page():
         events_df['formatted_date'] = events_df['date'].astype(str)
         events_df['formatted_time'] = events_df['start_time'].astype(str) + " - " + events_df['end_time'].astype(str)
         
+        # Add rule exception info for display
+        events_df['rule_exception'] = events_df.apply(lambda row: 
+            "Yes" if row.get('ignore_scheduling_rules', True) else "No", axis=1)
+        
         # Display events in a more organized way
-        st.dataframe(events_df[['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_identifier']], 
-                    use_container_width=True)
+        display_cols = ['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_identifier', 'rule_exception']
+        column_config = {
+            'type': 'Event Type',
+            'person': 'Person',
+            'formatted_date': 'Date',
+            'formatted_time': 'Time',
+            'description': 'Description',
+            'group_identifier': 'Group',
+            'rule_exception': 'Ignores Rules'
+        }
+        
+        st.dataframe(events_df[display_cols], 
+                    use_container_width=True,
+                    column_config=column_config)
         
         # Event management options
         col1, col2, col3 = st.columns(3)
@@ -630,11 +660,46 @@ def view_schedule_page():
     # Display schedule in grid format
     st.subheader("Weekly Schedule Grid")
     
+    # Show irregular events summary if any exist
+    if st.session_state.irregular_events:
+        st.subheader("🎯 Irregular Events in Schedule")
+        
+        # Filter events for the current schedule period
+        schedule_start_columns = [col for col in schedule_df.columns if col.endswith(' Start')]
+        if schedule_start_columns:
+            # Extract dates from column names to determine schedule period
+            first_col = schedule_start_columns[0]
+            last_col = schedule_start_columns[-1]
+            
+            # Show events that might be in the schedule
+            events_in_schedule = []
+            for event in st.session_state.irregular_events:
+                event_date_str = event['date'].strftime('%A %m/%d')
+                if any(event_date_str in col for col in schedule_start_columns):
+                    events_in_schedule.append(event)
+            
+            if events_in_schedule:
+                st.success(f"✅ {len(events_in_schedule)} irregular events integrated into schedule:")
+                for event in events_in_schedule:
+                    event_date = event['date'].strftime('%A %m/%d')
+                    start_time = event['start_time'].strftime('%H:%M')
+                    end_time = event['end_time'].strftime('%H:%M')
+                    rule_status = "⚠️ Follows rules" if not event.get('ignore_scheduling_rules', True) else "🔓 Ignores rules"
+                    st.write(f"• **{event['person']}** - {event['type']} on {event_date} ({start_time}-{end_time}) - {rule_status}")
+                    if event.get('description'):
+                        st.write(f"  └ {event['description']}")
+                
+                st.info("💡 Events marked as 'Ignores rules' bypass normal scheduling constraints and exclude people from regular shift assignments for workload balancing.")
+                st.info("📋 Events marked as 'Follows rules' count toward normal scheduling limits and don't exclude people from other assignments.")
+            else:
+                st.info("📅 No irregular events found for this schedule period.")
+    
     # Display the schedule
     st.dataframe(schedule_df, use_container_width=True)
     
     # Add explanation
     st.info("📋 Schedule format: Each day has two columns - 'Start' time and 'End' time. Empty cells mean no shift assigned.")
+    st.info("🎯 Irregular events (meetings, time off, etc.) are shown in the schedule and people with these events are not assigned regular shifts.")
     
     # Schedule statistics
     st.markdown("---")

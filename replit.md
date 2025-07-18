@@ -118,6 +118,13 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes: Latest modifications with dates
 
+### July 18, 2025
+- **Integrated irregular events into schedule generation**: Modified scheduler to include irregular events in the schedule while treating them as exceptions to normal rules
+- **Enhanced schedule display**: Added clear visualization of irregular events within the schedule view with event summaries
+- **Improved workload balancing**: People with irregular events are automatically excluded from regular shift assignments to prevent overloading
+- **Fixed Streamlit form state issues**: Resolved dropdown selection problems in irregular events page by moving selection logic outside form context
+- **Added event exception handling**: Irregular events bypass normal scheduling rules like "only 1 shift per day" - they appear in the schedule but don't count against limits
+
 ### July 17, 2025
 - **Fixed scheduling display issue**: Removed conflicting DataFrame styling that was preventing start times from displaying properly
 - **Improved workload balancing**: Added randomization and assignment tracking to distribute shifts more evenly among team members
