@@ -256,7 +256,12 @@ class TeamScheduler:
         irregular_assignments = {}
         
         for event in self.irregular_events:
-            if event['date'] == date.date():
+            # Handle both date and datetime objects
+            event_date = event['date']
+            if hasattr(event_date, 'date'):
+                event_date = event_date.date()
+            
+            if event_date == date.date():
                 person = event['person']
                 
                 # Create descriptive event name
@@ -286,8 +291,13 @@ class TeamScheduler:
     def _has_irregular_conflict(self, person, date, shift):
         """Check if person has irregular event conflict"""
         for event in self.irregular_events:
+            # Handle both date and datetime objects
+            event_date = event['date']
+            if hasattr(event_date, 'date'):
+                event_date = event_date.date()
+            
             if (event['person'] == person and 
-                event['date'] == date.date()):
+                event_date == date.date()):
                 
                 # If the event ignores scheduling rules, check for time conflicts only
                 if event.get('ignore_scheduling_rules', True):

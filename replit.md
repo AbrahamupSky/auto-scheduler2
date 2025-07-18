@@ -133,6 +133,9 @@ Preferred communication style: Simple, everyday language.
 - **Resolved irregular events persistence**: Fixed database schema issue by adding missing `ignore_scheduling_rules` column, enabling proper event saving and loading between sessions
 - **Implemented AM/PM time format**: Updated irregular events page to use user-friendly AM/PM time inputs instead of 24-hour format, with proper validation and error handling
 - **Enhanced time conflict detection**: Improved scheduling logic to prevent double-booking by checking time overlaps between irregular events and regular shifts while maintaining proper time format compatibility
+- **Added descriptive shift names**: Implemented clear shift descriptions in schedule display showing "FOH Leadership", "BOH Leadership", "Prep", etc. instead of generic shift names
+- **Fixed irregular events display**: Resolved date comparison issues that prevented irregular events from appearing in schedule - now properly shows events with descriptions and AM/PM times
+- **Enhanced schedule readability**: Combined irregular events and regular shifts are displayed together (e.g., "Offsite meeting (8:15 AM-9:15 AM); BOH Leadership (1:30 PM-9:00 PM)") for complete schedule visibility
 
 ### July 17, 2025
 - **Fixed scheduling display issue**: Removed conflicting DataFrame styling that was preventing start times from displaying properly
