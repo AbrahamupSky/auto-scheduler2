@@ -489,9 +489,9 @@ def irregular_events_page():
                 st.warning("⚠️ **Follows Rules**: This event will count toward normal scheduling limits and people can still be assigned other shifts.")
         
         with col2:
-            start_time = st.time_input("Start Time")
+            start_time = st.time_input("Start Time", help="Enter time in 12-hour format (e.g., 9:00 AM)")
             
-            end_time = st.time_input("End Time")
+            end_time = st.time_input("End Time", help="Enter time in 12-hour format (e.g., 5:00 PM)")
             
             description = st.text_area("Description (optional)")
         
@@ -542,7 +542,15 @@ def irregular_events_page():
         
         # Add formatted date and time columns for better readability
         events_df['formatted_date'] = events_df['date'].astype(str)
-        events_df['formatted_time'] = events_df['start_time'].astype(str) + " - " + events_df['end_time'].astype(str)
+        
+        # Format times in AM/PM format
+        def format_time_ampm(time_obj):
+            if hasattr(time_obj, 'strftime'):
+                return time_obj.strftime('%I:%M %p')
+            return str(time_obj)
+        
+        events_df['formatted_time'] = events_df.apply(lambda row: 
+            format_time_ampm(row['start_time']) + " - " + format_time_ampm(row['end_time']), axis=1)
         
         # Add rule exception info for display
         events_df['rule_exception'] = events_df.apply(lambda row: 
