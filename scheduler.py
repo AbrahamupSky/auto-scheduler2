@@ -154,11 +154,30 @@ class TeamScheduler:
                 if unassigned_people:
                     available_people = unassigned_people
             
-            # For prep shifts, prevent assigning multiple prep shifts to the same person
+            # For prep shifts, prioritize prep-only workers and prevent multiple prep shifts to others
             if job_type == 'Prep':
-                # Remove people who already have a prep shift today
-                if job_type in assigned_people_by_job:
-                    available_people = [p for p in available_people if p not in assigned_people_by_job[job_type]]
+                # Identify prep-only workers (those who only have Prep in their job capabilities)
+                prep_only_workers = []
+                multi_job_workers = []
+                
+                for person in available_people:
+                    if person in self.job_capabilities:
+                        jobs = self.job_capabilities[person]
+                        # Check if this person only works prep
+                        if len(jobs) == 1 and ('Prep' in jobs or 'prep' in [j.lower() for j in jobs]):
+                            prep_only_workers.append(person)
+                        else:
+                            multi_job_workers.append(person)
+                
+                # Prioritize prep-only workers first
+                if prep_only_workers:
+                    available_people = prep_only_workers
+                else:
+                    # If no prep-only workers available, use multi-job workers but limit to one prep shift each
+                    if job_type in assigned_people_by_job:
+                        available_people = [p for p in multi_job_workers if p not in assigned_people_by_job[job_type]]
+                    else:
+                        available_people = multi_job_workers
             
             # Select best candidates based on optimization priority
             selected_people = self._select_best_candidates(
