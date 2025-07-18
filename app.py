@@ -298,18 +298,6 @@ def irregular_events_page():
         key="selection_method_key"
     )
     
-    # Form for adding irregular events
-    with st.form("irregular_event_form"):
-        st.subheader("Add New Event")
-        
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            event_type = st.selectbox(
-                "Event Type",
-                ["Meeting", "Time Off", "Training", "Special Assignment", "Holiday", "Company Event", "Other"]
-            )
-    
     # Process selection method (outside form to avoid state issues)
     affected_people = []
     selected_job = None
