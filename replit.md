@@ -119,6 +119,9 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes: Latest modifications with dates
 
 ### July 18, 2025
+- **Enhanced team management system**: Fixed team creation issues by adding dedicated create_team() and delete_team() methods to database manager, enabling users to work with multiple schedules easily
+- **Improved team creation interface**: Added proper team management controls in sidebar with create/delete buttons, separate team name input, and better error handling
+- **Fixed shift template upload errors**: Added comprehensive error handling for blank cell processing and "partially available5" errors with enhanced data validation
 - **Implemented comprehensive data persistence**: Added PostgreSQL database integration with automatic loading of all team data, availability, shifts, and irregular events between sessions
 - **Added data status monitoring**: Created real-time sidebar display showing current data status (number of people, shifts, events) for better user awareness
 - **Enhanced time parsing error handling**: Fixed malformed time entry parsing to handle entries like '11a' (should be '11am') and '215pm' (should be '2:15pm') gracefully

@@ -72,9 +72,10 @@ def main():
     st.sidebar.title("Navigation")
     
     # Team selection
-    st.sidebar.subheader("Team Selection")
+    st.sidebar.subheader("Team Management")
     teams = db_manager.get_teams()
     
+    # Current team selection
     if teams:
         team_options = {team['name']: team['id'] for team in teams}
         selected_team = st.sidebar.selectbox(
@@ -109,14 +110,48 @@ def main():
                     st.sidebar.info(f"📝 No data found for {selected_team}. Upload data to get started.")
             except Exception as e:
                 st.sidebar.error(f"❌ Error loading team data: {str(e)}")
+        
+        # Team management buttons
+        col1, col2 = st.sidebar.columns(2)
+        with col1:
+            if st.button("🗑️ Delete Team", key="delete_team"):
+                try:
+                    db_manager.delete_team(new_team_id)
+                    st.sidebar.success("Team deleted successfully!")
+                    st.session_state.current_team_id = None
+                    st.session_state.team_name = None
+                    st.session_state.availability_data = None
+                    st.session_state.shifts_data = None
+                    st.session_state.irregular_events = []
+                    st.rerun()
+                except Exception as e:
+                    st.sidebar.error(f"Error deleting team: {str(e)}")
     else:
-        st.sidebar.info("No teams created yet. Upload data to create a team.")
+        st.sidebar.info("No teams created yet. Create a team below to get started.")
     
-    # Team name input for new teams
-    new_team_name = st.sidebar.text_input("Or create new team:", key="new_team_input")
-    if new_team_name:
+    # New team creation
+    st.sidebar.subheader("Create New Team")
+    new_team_name = st.sidebar.text_input("Team name:", key="new_team_input")
+    
+    if st.sidebar.button("➕ Create Team", key="create_team"):
+        if new_team_name.strip():
+            try:
+                team_id = db_manager.create_team(new_team_name.strip())
+                st.session_state.current_team_id = team_id
+                st.session_state.team_name = new_team_name.strip()
+                st.session_state.availability_data = None
+                st.session_state.shifts_data = None
+                st.session_state.irregular_events = []
+                st.sidebar.success(f"✅ Team '{new_team_name}' created successfully!")
+                st.rerun()
+            except Exception as e:
+                st.sidebar.error(f"❌ Error creating team: {str(e)}")
+        else:
+            st.sidebar.warning("Please enter a team name.")
+    
+    # Quick team selection for new teams
+    if new_team_name and not st.session_state.current_team_id:
         st.session_state.team_name = new_team_name
-        st.session_state.current_team_id = None
     
     st.sidebar.markdown("---")
     

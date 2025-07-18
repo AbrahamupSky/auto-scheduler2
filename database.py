@@ -503,6 +503,61 @@ class DatabaseManager:
         finally:
             session.close()
     
+    def create_team(self, team_name):
+        """Create a new team"""
+        session = self.get_session()
+        try:
+            # Check if team already exists
+            existing_team = session.query(Team).filter(Team.name == team_name).first()
+            if existing_team:
+                return existing_team.id
+            
+            # Create new team
+            new_team = Team(name=team_name)
+            session.add(new_team)
+            session.commit()
+            return new_team.id
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
+    def delete_team(self, team_id):
+        """Delete a team and all associated data"""
+        session = self.get_session()
+        try:
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                return False
+            
+            # Delete all associated data
+            session.query(Assignment).filter(Assignment.employee_id.in_(
+                session.query(Employee.id).filter(Employee.team_id == team_id)
+            )).delete(synchronize_session=False)
+            
+            session.query(IrregularEvent).filter(IrregularEvent.employee_id.in_(
+                session.query(Employee.id).filter(Employee.team_id == team_id)
+            )).delete(synchronize_session=False)
+            
+            session.query(Availability).filter(Availability.employee_id.in_(
+                session.query(Employee.id).filter(Employee.team_id == team_id)
+            )).delete(synchronize_session=False)
+            
+            session.query(Schedule).filter(Schedule.team_id == team_id).delete()
+            session.query(Employee).filter(Employee.team_id == team_id).delete()
+            session.query(Team).filter(Team.id == team_id).delete()
+            
+            session.commit()
+            return True
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
     def _parse_availability_time(self, time_str):
         """Parse availability time string"""
         time_str = time_str.lower().strip()
