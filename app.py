@@ -315,31 +315,74 @@ def upload_data_page():
             try:
                 processor = DataProcessor()
                 shifts_data = processor.process_shifts_file(shifts_file)
-                st.session_state.shifts_data = shifts_data
                 
-                st.success("✅ Shift data uploaded successfully!")
-                st.dataframe(shifts_data.head())
-                
-                # Show data info
-                st.info(f"📊 Data contains {len(shifts_data)} rows and {len(shifts_data.columns)} columns")
-                
-                # Save to database if team name is provided
-                if st.session_state.team_name and st.session_state.availability_data is not None:
-                    if st.button("💾 Save Team Data to Database", key="save_shifts"):
-                        try:
-                            team_id = db_manager.save_team_data(
-                                st.session_state.team_name,
-                                st.session_state.availability_data,
-                                st.session_state.shifts_data
-                            )
-                            st.session_state.current_team_id = team_id
-                            st.success("✅ Team data saved to database!")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"❌ Error saving to database: {str(e)}")
+                # Validate the processed data before saving to session state
+                if shifts_data is not None and not shifts_data.empty:
+                    # Check for any problematic data that might cause database issues
+                    required_columns = ['Shift', 'Job_Type', 'Day', 'Start_Time', 'End_Time']
+                    missing_columns = [col for col in required_columns if col not in shifts_data.columns]
+                    
+                    if missing_columns:
+                        st.error(f"❌ Processed data missing required columns: {', '.join(missing_columns)}")
+                        return
+                    
+                    # Validate time formats
+                    time_columns = ['Start_Time', 'End_Time']
+                    for col in time_columns:
+                        invalid_times = []
+                        for idx, time_val in shifts_data[col].items():
+                            if pd.isna(time_val) or not isinstance(time_val, str) or len(str(time_val)) != 5 or ':' not in str(time_val):
+                                invalid_times.append(f"Row {idx}: '{time_val}'")
+                        
+                        if invalid_times:
+                            st.error(f"❌ Invalid {col} values found: {', '.join(invalid_times[:5])}")
+                            if len(invalid_times) > 5:
+                                st.error(f"... and {len(invalid_times) - 5} more invalid values")
+                            return
+                    
+                    st.session_state.shifts_data = shifts_data
+                    
+                    st.success("✅ Shift data uploaded successfully!")
+                    st.dataframe(shifts_data.head())
+                    
+                    # Show data info
+                    st.info(f"📊 Data contains {len(shifts_data)} rows and {len(shifts_data.columns)} columns")
+                    
+                    # Save to database if team name is provided
+                    if st.session_state.team_name and st.session_state.availability_data is not None:
+                        if st.button("💾 Save Team Data to Database", key="save_shifts"):
+                            try:
+                                # Additional validation before database save
+                                st.info("🔄 Validating data before save...")
+                                
+                                # Clean any potential problematic values
+                                cleaned_shifts = shifts_data.copy()
+                                for col in ['Shift', 'Job_Type', 'Day']:
+                                    cleaned_shifts[col] = cleaned_shifts[col].astype(str).str.strip()
+                                
+                                team_id = db_manager.save_team_data(
+                                    st.session_state.team_name,
+                                    st.session_state.availability_data,
+                                    cleaned_shifts
+                                )
+                                st.session_state.current_team_id = team_id
+                                st.success("✅ Team data saved to database!")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"❌ Error saving to database: {str(e)}")
+                                st.error(f"Debug info: Error type: {type(e).__name__}")
+                                # Show more detailed error information
+                                if "invalid literal for int()" in str(e):
+                                    st.error("This looks like a data type conversion error. Please check that all time values are in the correct format (HH:MM).")
+                else:
+                    st.error("❌ No valid shifts data was processed from the file")
                 
             except Exception as e:
                 st.error(f"❌ Error processing shifts file: {str(e)}")
+                st.error(f"Debug info: Error type: {type(e).__name__}")
+                # Show more specific error information
+                if "partially available" in str(e).lower():
+                    st.error("Found problematic text in the file. Please ensure all time cells contain only time ranges (e.g., '9:00 AM - 5:00 PM') or are blank.")
                 st.info("💡 Click 'View Expected Format' above to see the required column structure")
     
     # Show upload status

@@ -194,8 +194,8 @@ class DataProcessor:
             for day in day_columns:
                 time_range = row.get(day, '')
                 
-                # Skip empty time ranges
-                if pd.isna(time_range) or not str(time_range).strip():
+                # Skip empty time ranges (blank cells)
+                if pd.isna(time_range) or not str(time_range).strip() or str(time_range).strip() == '' or str(time_range).strip().lower() == 'nan':
                     continue
                 
                 time_range = str(time_range).strip()
@@ -251,20 +251,35 @@ class DataProcessor:
     def _parse_time_range(self, time_range):
         """Parse time range string like '5:30 AM - 7:00 AM'"""
         try:
+            # Clean up the time range string
+            time_range = str(time_range).strip()
+            
+            # Skip empty or invalid entries
+            if not time_range or time_range.lower() == 'nan' or time_range == '':
+                return None, None
+            
+            # Check for time range pattern
             if ' - ' in time_range:
                 start_str, end_str = time_range.split(' - ', 1)
                 start_time = self._parse_time_to_24h(start_str.strip())
                 end_time = self._parse_time_to_24h(end_str.strip())
                 return start_time, end_time
             else:
+                # If no dash found, not a valid time range
                 return None, None
-        except:
+        except Exception as e:
+            # Log the problematic value for debugging
+            print(f"Error parsing time range '{time_range}': {e}")
             return None, None
     
     def _parse_time_to_24h(self, time_str):
         """Convert time string to 24-hour format"""
         try:
-            time_str = time_str.strip().upper()
+            time_str = str(time_str).strip().upper()
+            
+            # Skip empty or invalid values
+            if not time_str or time_str == 'NAN' or time_str == 'NONE':
+                return None
             
             # Handle AM/PM
             if time_str.endswith('AM'):
@@ -274,7 +289,11 @@ class DataProcessor:
                 time_str = time_str[:-2].strip()
                 is_pm = True
             else:
+                # If no AM/PM specified, skip this entry
                 return None
+            
+            # Clean up any extra characters
+            time_str = ''.join(c for c in time_str if c.isdigit() or c == ':')
             
             # Parse hour and minute
             if ':' in time_str:
@@ -285,6 +304,10 @@ class DataProcessor:
                 hour = int(time_str)
                 minute = 0
             
+            # Validate hour and minute ranges
+            if hour < 1 or hour > 12 or minute < 0 or minute > 59:
+                return None
+            
             # Convert to 24-hour format
             if is_pm and hour != 12:
                 hour += 12
@@ -292,7 +315,9 @@ class DataProcessor:
                 hour = 0
             
             return f"{hour:02d}:{minute:02d}"
-        except:
+        except (ValueError, TypeError) as e:
+            # Log the problematic value for debugging
+            print(f"Error parsing time '{time_str}': {e}")
             return None
     
     def get_job_capabilities(self, availability_df):
