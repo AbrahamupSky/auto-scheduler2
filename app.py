@@ -365,22 +365,24 @@ def irregular_events_page():
             group_description = f"Individual: {person_name}" if person_name else ""
 
     elif selection_method == "Group Selection":
-        # Debug: Show availability data status
+        # Show availability data status
         if st.session_state.availability_data is not None:
             st.success("✅ Availability data loaded - Group selection available")
             
-            # Debug: Show column information
-            st.write(f"**Debug Info:** Data has {len(st.session_state.availability_data)} rows")
-            st.write(f"**Available columns:** {list(st.session_state.availability_data.columns)}")
-            
-            # Debug: Show Job and Position data
-            if 'Job' in st.session_state.availability_data.columns:
-                unique_jobs = st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique()
-                st.write(f"**Jobs found:** {list(unique_jobs)}")
-            
-            if 'Position' in st.session_state.availability_data.columns:
-                unique_positions = st.session_state.availability_data['Position'].dropna().unique()
-                st.write(f"**Positions found:** {list(unique_positions)}")
+            # Add refresh button
+            if st.button("🔄 Refresh Team Data"):
+                if st.session_state.current_team_id:
+                    try:
+                        availability_data, shifts_data = db_manager.load_team_data(st.session_state.current_team_id)
+                        
+                        if availability_data is not None:
+                            st.session_state.availability_data = availability_data
+                            st.success("✅ Team data refreshed!")
+                            st.rerun()
+                        else:
+                            st.error("❌ Failed to load team data")
+                    except Exception as e:
+                        st.error(f"❌ Error refreshing data: {str(e)}")
             
             st.write("**Filter by criteria (leave 'Any' to include all):**")
             
