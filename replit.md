@@ -119,6 +119,9 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes: Latest modifications with dates
 
 ### July 18, 2025
+- **Implemented comprehensive data persistence**: Added PostgreSQL database integration with automatic loading of all team data, availability, shifts, and irregular events between sessions
+- **Added data status monitoring**: Created real-time sidebar display showing current data status (number of people, shifts, events) for better user awareness
+- **Enhanced time parsing error handling**: Fixed malformed time entry parsing to handle entries like '11a' (should be '11am') and '215pm' (should be '2:15pm') gracefully
 - **Integrated irregular events into schedule generation**: Modified scheduler to include irregular events in the schedule while treating them as exceptions to normal rules
 - **Enhanced schedule display**: Added clear visualization of irregular events within the schedule view with event summaries
 - **Improved workload balancing**: People with irregular events are automatically excluded from regular shift assignments to prevent overloading

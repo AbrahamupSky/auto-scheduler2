@@ -211,30 +211,44 @@ class DataProcessor:
         return {'start': '00:00', 'end': '23:59'}
     
     def _parse_time(self, time_str):
-        """Parse individual time string"""
+        """Parse individual time string with error handling"""
         time_str = time_str.strip().lower()
+        
+        # Handle malformed entries like '11a' by fixing them
+        if time_str.endswith('a') and not time_str.endswith('am'):
+            time_str = time_str[:-1] + 'am'
         
         # Handle AM/PM
         if 'am' in time_str or 'pm' in time_str:
             is_pm = 'pm' in time_str
             time_str = time_str.replace('am', '').replace('pm', '').strip()
             
-            # Parse hour
-            if ':' in time_str:
-                hour, minute = time_str.split(':')
-                hour = int(hour)
-                minute = int(minute)
-            else:
-                hour = int(time_str)
-                minute = 0
-            
-            # Convert to 24-hour format
-            if is_pm and hour != 12:
-                hour += 12
-            elif not is_pm and hour == 12:
-                hour = 0
-            
-            return f"{hour:02d}:{minute:02d}"
+            try:
+                # Parse hour
+                if ':' in time_str:
+                    hour, minute = time_str.split(':')
+                    hour = int(hour)
+                    minute = int(minute)
+                else:
+                    # Handle malformed numbers
+                    import re
+                    digits = re.findall(r'\d+', time_str)
+                    if digits:
+                        hour = int(digits[0])
+                        minute = 0
+                    else:
+                        hour = 0
+                        minute = 0
+                
+                # Convert to 24-hour format
+                if is_pm and hour != 12:
+                    hour += 12
+                elif not is_pm and hour == 12:
+                    hour = 0
+                
+                return f"{hour:02d}:{minute:02d}"
+            except (ValueError, IndexError):
+                return "00:00"
         
         # Handle 24-hour format
         if ':' in time_str:
@@ -313,9 +327,9 @@ class DataProcessor:
         return start_time, end_time
     
     def _convert_to_24_hour(self, time_str):
-        """Convert time string to 24-hour format"""
-        if not time_str:
-            return None
+        """Convert time string to 24-hour format with error handling"""
+        if not time_str or not time_str.strip():
+            return "00:00"
         
         time_str = time_str.lower().strip()
         
@@ -326,19 +340,54 @@ class DataProcessor:
         # Remove am/pm
         time_str = time_str.replace('am', '').replace('pm', '').strip()
         
-        # Parse hour and minute
-        if ':' in time_str:
-            parts = time_str.split(':')
-            hour = int(parts[0])
-            minute = int(parts[1])
-        else:
-            hour = int(time_str)
-            minute = 0
+        # Handle malformed entries like '11a' or '215' by attempting to fix them
+        if time_str and not time_str.isdigit() and ':' not in time_str:
+            # Try to extract digits only for simple cases
+            import re
+            digits = re.findall(r'\d+', time_str)
+            if digits:
+                time_str = digits[0]
         
-        # Convert to 24-hour format
-        if is_pm and hour != 12:
-            hour += 12
-        elif is_am and hour == 12:
-            hour = 0
-        
-        return f"{hour:02d}:{minute:02d}"
+        try:
+            # Parse hour and minute
+            if ':' in time_str:
+                parts = time_str.split(':')
+                hour = int(parts[0])
+                minute_str = parts[1]
+                
+                # Handle malformed minutes like '215pm' -> should be '2:15pm'
+                if len(minute_str) > 2:
+                    minute_str = minute_str[:2]
+                    
+                minute = int(minute_str)
+            else:
+                hour = int(time_str)
+                minute = 0
+            
+            # Handle hour > 23 (like 215 -> 2:15)
+            if hour > 23:
+                hour_str = str(hour)
+                if len(hour_str) == 3:  # Like 215
+                    hour = int(hour_str[0])
+                    minute = int(hour_str[1:])
+                elif len(hour_str) == 4:  # Like 1045
+                    hour = int(hour_str[:2])
+                    minute = int(hour_str[2:])
+                else:
+                    hour = hour % 24  # Fallback
+            
+            # Validate minute
+            if minute > 59:
+                minute = 59
+            
+            # Convert to 24-hour format
+            if is_pm and hour != 12:
+                hour += 12
+            elif is_am and hour == 12:
+                hour = 0
+            
+            return f"{hour:02d}:{minute:02d}"
+            
+        except (ValueError, IndexError):
+            # If parsing fails completely, return a default time
+            return "00:00"
