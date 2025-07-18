@@ -32,6 +32,32 @@ try:
 except Exception as e:
     st.error(f"Database initialization error: {str(e)}")
 
+def parse_time_input(time_str):
+    """Parse time input in AM/PM format and return datetime.time object"""
+    if not time_str:
+        return None
+    
+    try:
+        # Handle AM/PM format
+        if 'AM' in time_str.upper() or 'PM' in time_str.upper():
+            time_str = time_str.upper().replace('.', ':')
+            for fmt in ['%I:%M %p', '%I:%M%p', '%I %p', '%I%p']:
+                try:
+                    return datetime.strptime(time_str, fmt).time()
+                except ValueError:
+                    continue
+        
+        # Handle 24-hour format as fallback
+        for fmt in ['%H:%M', '%H:%M:%S']:
+            try:
+                return datetime.strptime(time_str, fmt).time()
+            except ValueError:
+                continue
+        
+        return None
+    except:
+        return None
+
 def main():
     st.set_page_config(
         page_title="Team Scheduling Application",
@@ -489,16 +515,55 @@ def irregular_events_page():
                 st.warning("⚠️ **Follows Rules**: This event will count toward normal scheduling limits and people can still be assigned other shifts.")
         
         with col2:
-            start_time = st.time_input("Start Time", help="Enter time in 12-hour format (e.g., 9:00 AM)")
+            # Custom time input with AM/PM format option
+            st.write("**Start Time**")
+            col2a, col2b = st.columns([3, 1])
+            with col2a:
+                start_time_str = st.text_input("", 
+                    placeholder="9:00 AM", 
+                    help="Enter time in AM/PM format (e.g., 9:00 AM, 2:30 PM)",
+                    key="start_time_input")
+            with col2b:
+                if st.button("🕐", help="Use time picker", key="start_time_picker"):
+                    st.session_state.show_start_picker = not st.session_state.get('show_start_picker', False)
             
-            end_time = st.time_input("End Time", help="Enter time in 12-hour format (e.g., 5:00 PM)")
+            if st.session_state.get('show_start_picker', False):
+                start_time_24h = st.time_input("", key="start_time_24h")
+                start_time_str = start_time_24h.strftime('%I:%M %p')
+                st.session_state.start_time_input = start_time_str
+                st.session_state.show_start_picker = False
+                st.rerun()
+            
+            # Convert text input to time object
+            start_time = parse_time_input(start_time_str)
+            
+            st.write("**End Time**")
+            col2c, col2d = st.columns([3, 1])
+            with col2c:
+                end_time_str = st.text_input("", 
+                    placeholder="5:00 PM", 
+                    help="Enter time in AM/PM format (e.g., 5:00 PM, 11:30 PM)",
+                    key="end_time_input")
+            with col2d:
+                if st.button("🕐", help="Use time picker", key="end_time_picker"):
+                    st.session_state.show_end_picker = not st.session_state.get('show_end_picker', False)
+            
+            if st.session_state.get('show_end_picker', False):
+                end_time_24h = st.time_input("", key="end_time_24h")
+                end_time_str = end_time_24h.strftime('%I:%M %p')
+                st.session_state.end_time_input = end_time_str
+                st.session_state.show_end_picker = False
+                st.rerun()
+            
+            # Convert text input to time object
+            end_time = parse_time_input(end_time_str)
             
             description = st.text_area("Description (optional)")
         
         submitted = st.form_submit_button("Add Event")
         
         if submitted:
-            if affected_people and event_date:
+            if affected_people and event_date and start_time and end_time:
                 # Create an event for each affected person
                 events_added = 0
                 for person in affected_people:
@@ -530,7 +595,17 @@ def irregular_events_page():
                 
                 st.rerun()
             else:
-                st.error("❌ Please select people and date")
+                error_messages = []
+                if not affected_people:
+                    error_messages.append("Please select people")
+                if not event_date:
+                    error_messages.append("Please select date")
+                if not start_time:
+                    error_messages.append("Please enter valid start time (e.g., 9:00 AM)")
+                if not end_time:
+                    error_messages.append("Please enter valid end time (e.g., 5:00 PM)")
+                
+                st.error("❌ " + ", ".join(error_messages))
     
     # Display existing events
     st.markdown("---")
