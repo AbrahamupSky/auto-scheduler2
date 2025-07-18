@@ -119,6 +119,9 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes: Latest modifications with dates
 
 ### July 18, 2025
+- **Implemented interactive rules management system**: Added comprehensive rules control panel with toggle switches for all 16 scheduling rules, organized into logical categories (Daily Limits, Time Rules, Workload Rules, Advanced Rules)
+- **Added rules quick actions**: Users can now turn all rules on/off with single buttons or reset to defaults without file uploads
+- **Enhanced scheduling rules structure**: Converted rules to include enabled/disabled states and descriptions, allowing granular control over which rules are enforced
 - **Enhanced team management system**: Fixed team creation issues by adding dedicated create_team() and delete_team() methods to database manager, enabling users to work with multiple schedules easily
 - **Improved team creation interface**: Added proper team management controls in sidebar with create/delete buttons, separate team name input, and better error handling
 - **Fixed shift template upload errors**: Added comprehensive error handling for blank cell processing and "partially available5" errors with enhanced data validation

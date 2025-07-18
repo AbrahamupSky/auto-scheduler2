@@ -13,18 +13,22 @@ class SchedulingRules:
     def _load_default_rules(self):
         """Load default scheduling rules"""
         return {
-            'max_shifts_per_day': 1,
-            'max_hours_per_day': 9,
-            'min_break_between_shifts': 8,  # hours
-            'max_consecutive_days': 6,
-            'min_hours_between_shifts': 1,  # minimum gap between shifts
-            'max_weekly_hours': 40,
-            'min_staffing_per_shift': 1,
-            'overtime_threshold': 8,  # hours per day
-            'require_weekend_coverage': True,
-            'allow_split_shifts': False,
-            'max_opening_shifts_per_week': 3,
-            'max_closing_shifts_per_week': 3
+            'max_shifts_per_day': {'value': 1, 'enabled': True, 'description': 'Maximum shifts per person per day'},
+            'max_hours_per_day': {'value': 9, 'enabled': True, 'description': 'Maximum hours per person per day'},
+            'min_break_between_shifts': {'value': 8, 'enabled': True, 'description': 'Minimum hours between shifts'},
+            'max_consecutive_days': {'value': 6, 'enabled': True, 'description': 'Maximum consecutive work days'},
+            'min_hours_between_shifts': {'value': 1, 'enabled': True, 'description': 'Minimum gap between shifts (hours)'},
+            'max_weekly_hours': {'value': 40, 'enabled': True, 'description': 'Maximum hours per person per week'},
+            'min_staffing_per_shift': {'value': 1, 'enabled': True, 'description': 'Minimum people required per shift'},
+            'overtime_threshold': {'value': 8, 'enabled': True, 'description': 'Daily overtime threshold (hours)'},
+            'require_weekend_coverage': {'value': True, 'enabled': True, 'description': 'Require weekend shift coverage'},
+            'allow_split_shifts': {'value': False, 'enabled': True, 'description': 'Allow split shifts in same day'},
+            'max_opening_shifts_per_week': {'value': 3, 'enabled': True, 'description': 'Max opening shifts per person per week'},
+            'max_closing_shifts_per_week': {'value': 3, 'enabled': True, 'description': 'Max closing shifts per person per week'},
+            'enforce_availability_strict': {'value': True, 'enabled': True, 'description': 'Strict enforcement of availability times'},
+            'allow_back_to_back_shifts': {'value': False, 'enabled': True, 'description': 'Allow consecutive shifts (clopen)'},
+            'prefer_full_shifts': {'value': True, 'enabled': True, 'description': 'Prefer assigning full shifts over partial'},
+            'balance_workload': {'value': True, 'enabled': True, 'description': 'Balance shifts evenly among team members'}
         }
     
     def load_rules_from_file(self, file_content):
@@ -75,21 +79,25 @@ class SchedulingRules:
         violations = []
         
         # Check max shifts per day
-        if self._count_daily_shifts(person, current_assignments, date) >= self.rules['max_shifts_per_day']:
-            violations.append(f"Exceeds max shifts per day ({self.rules['max_shifts_per_day']})")
+        max_shifts = self.get_rule_value('max_shifts_per_day')
+        if max_shifts and self._count_daily_shifts(person, current_assignments, date) >= max_shifts:
+            violations.append(f"Exceeds max shifts per day ({max_shifts})")
         
         # Check max hours per day
+        max_hours = self.get_rule_value('max_hours_per_day')
         daily_hours = self._calculate_daily_hours(person, current_assignments, date, shift)
-        if daily_hours > self.rules['max_hours_per_day']:
-            violations.append(f"Exceeds max hours per day ({self.rules['max_hours_per_day']})")
+        if max_hours and daily_hours > max_hours:
+            violations.append(f"Exceeds max hours per day ({max_hours})")
         
         # Check minimum break between shifts
-        if self._has_insufficient_break(person, current_assignments, date, shift):
-            violations.append(f"Insufficient break between shifts (min {self.rules['min_break_between_shifts']} hours)")
+        if self.is_rule_enabled('min_break_between_shifts') and self._has_insufficient_break(person, current_assignments, date, shift):
+            min_break = self.get_rule_value('min_break_between_shifts')
+            violations.append(f"Insufficient break between shifts (min {min_break} hours)")
         
         # Check overtime threshold
-        if daily_hours > self.rules['overtime_threshold']:
-            violations.append(f"Would create overtime (>{self.rules['overtime_threshold']} hours)")
+        overtime_threshold = self.get_rule_value('overtime_threshold')
+        if overtime_threshold and daily_hours > overtime_threshold:
+            violations.append(f"Would create overtime (>{overtime_threshold} hours)")
         
         return violations
     
@@ -201,6 +209,44 @@ class SchedulingRules:
         """Get current rules as a formatted dictionary"""
         return self.rules
     
+    def toggle_rule(self, rule_name, enabled=None):
+        """Toggle a rule on/off or set its enabled state"""
+        if rule_name in self.rules:
+            if enabled is None:
+                self.rules[rule_name]['enabled'] = not self.rules[rule_name]['enabled']
+            else:
+                self.rules[rule_name]['enabled'] = enabled
+            return True
+        return False
+    
+    def update_rule_value(self, rule_name, value):
+        """Update a rule's value"""
+        if rule_name in self.rules:
+            self.rules[rule_name]['value'] = value
+            return True
+        return False
+    
+    def get_rule_value(self, rule_name):
+        """Get a rule's value if it's enabled, otherwise return None"""
+        if rule_name in self.rules and self.rules[rule_name]['enabled']:
+            return self.rules[rule_name]['value']
+        return None
+    
+    def is_rule_enabled(self, rule_name):
+        """Check if a rule is enabled"""
+        return rule_name in self.rules and self.rules[rule_name]['enabled']
+    
+    def get_rules_summary(self):
+        """Get a summary of all rules with their status"""
+        summary = {}
+        for rule_name, rule_data in self.rules.items():
+            summary[rule_name] = {
+                'enabled': rule_data['enabled'],
+                'value': rule_data['value'],
+                'description': rule_data['description']
+            }
+        return summary
+    
     def apply_rules_to_schedule(self, schedule, shifts_data):
         """Apply rules to validate entire schedule"""
         violations = []
@@ -230,18 +276,21 @@ class SchedulingRules:
                             weekly_hours += daily_hours
                             
                             # Check daily limits
-                            if daily_hours > self.rules['max_hours_per_day']:
+                            max_hours = self.get_rule_value('max_hours_per_day')
+                            if max_hours and daily_hours > max_hours:
                                 violations.append(f"{person} exceeds daily hours limit on {day_col}")
                     else:
                         consecutive_days = 0
                     
                     # Check consecutive days
-                    if consecutive_days > self.rules['max_consecutive_days']:
+                    max_consecutive = self.get_rule_value('max_consecutive_days')
+                    if max_consecutive and consecutive_days > max_consecutive:
                         violations.append(f"{person} exceeds consecutive days limit")
             
             # Check weekly hours
-            if weekly_hours > self.rules['max_weekly_hours']:
-                violations.append(f"{person} exceeds weekly hours limit ({weekly_hours} > {self.rules['max_weekly_hours']})")
+            max_weekly = self.get_rule_value('max_weekly_hours')
+            if max_weekly and weekly_hours > max_weekly:
+                violations.append(f"{person} exceeds weekly hours limit ({weekly_hours} > {max_weekly})")
         
         return violations
     

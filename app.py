@@ -1127,145 +1127,310 @@ def saved_schedules_page():
         st.error(f"❌ Error loading schedules: {str(e)}")
 
 def scheduling_rules_page():
-    st.header("📏 Scheduling Rules")
-    st.markdown("Configure universal scheduling rules that apply to all staff members.")
+    st.header("📏 Scheduling Rules Management")
+    st.markdown("Turn scheduling rules on and off, or adjust their values without uploading new files.")
     
-    # Rules upload section
-    st.subheader("📁 Upload Rules File")
-    
-    col1, col2 = st.columns(2)
+    # Quick actions section
+    st.subheader("🎛️ Quick Actions")
+    col1, col2, col3 = st.columns(3)
     
     with col1:
-        st.markdown("**Upload a CSV file with custom rules:**")
-        uploaded_file = st.file_uploader(
-            "Choose rules file",
-            type=['csv', 'xlsx'],
-            key="rules_upload"
-        )
-        
-        if uploaded_file is not None:
-            try:
-                if uploaded_file.name.endswith('.csv'):
-                    rules_df = pd.read_csv(uploaded_file)
-                else:
-                    rules_df = pd.read_excel(uploaded_file)
-                
-                st.session_state.scheduling_rules.load_rules_from_file(rules_df)
-                st.success("✅ Rules loaded successfully!")
-                
-            except Exception as e:
-                st.error(f"❌ Error loading rules: {str(e)}")
+        if st.button("🔴 Turn Off All Rules", key="disable_all"):
+            rules_summary = st.session_state.scheduling_rules.get_rules_summary()
+            for rule_name in rules_summary.keys():
+                st.session_state.scheduling_rules.toggle_rule(rule_name, False)
+            st.success("All rules turned off!")
+            st.rerun()
     
     with col2:
-        st.markdown("**Or download template:**")
-        template_data = st.session_state.scheduling_rules.get_rules_template()
-        template_df = pd.DataFrame(template_data)
-        
-        csv_data = template_df.to_csv(index=False)
-        st.download_button(
-            label="📥 Download Rules Template",
-            data=csv_data,
-            file_name="scheduling_rules_template.csv",
-            mime="text/csv"
-        )
+        if st.button("🟢 Turn On All Rules", key="enable_all"):
+            rules_summary = st.session_state.scheduling_rules.get_rules_summary()
+            for rule_name in rules_summary.keys():
+                st.session_state.scheduling_rules.toggle_rule(rule_name, True)
+            st.success("All rules turned on!")
+            st.rerun()
     
-    # Current rules display
+    with col3:
+        if st.button("🔄 Reset to Defaults", key="reset_defaults"):
+            st.session_state.scheduling_rules = SchedulingRules()
+            st.success("Rules reset to defaults!")
+            st.rerun()
+    
+    # Rules management interface
     st.markdown("---")
-    st.subheader("⚙️ Current Rules")
+    st.subheader("⚙️ Individual Rule Controls")
     
-    current_rules = st.session_state.scheduling_rules.get_current_rules()
+    rules_summary = st.session_state.scheduling_rules.get_rules_summary()
     
-    # Create editable rules interface
-    st.markdown("**Edit rules directly:**")
+    # Create tabs for different rule categories
+    tab1, tab2, tab3, tab4 = st.tabs(["📅 Daily Limits", "⏰ Time Rules", "📊 Workload Rules", "🔧 Advanced Rules"])
     
-    col1, col2 = st.columns(2)
+    with tab1:
+        st.markdown("**Daily scheduling limits:**")
+        daily_rules = [
+            'max_shifts_per_day', 'max_hours_per_day', 'overtime_threshold',
+            'allow_split_shifts', 'allow_back_to_back_shifts'
+        ]
+        
+        for rule_name in daily_rules:
+            if rule_name in rules_summary:
+                rule_data = rules_summary[rule_name]
+                col1, col2, col3 = st.columns([1, 2, 1])
+                
+                with col1:
+                    # Toggle switch
+                    enabled = st.checkbox(
+                        "On",
+                        value=rule_data['enabled'],
+                        key=f"toggle_{rule_name}"
+                    )
+                    if enabled != rule_data['enabled']:
+                        st.session_state.scheduling_rules.toggle_rule(rule_name, enabled)
+                
+                with col2:
+                    # Rule description and value
+                    st.markdown(f"**{rule_data['description']}**")
+                    if enabled:
+                        if isinstance(rule_data['value'], bool):
+                            new_value = st.selectbox(
+                                "Value",
+                                [True, False],
+                                index=0 if rule_data['value'] else 1,
+                                key=f"value_{rule_name}"
+                            )
+                        else:
+                            new_value = st.number_input(
+                                "Value",
+                                value=rule_data['value'],
+                                min_value=0,
+                                max_value=24,
+                                key=f"value_{rule_name}"
+                            )
+                        
+                        if new_value != rule_data['value']:
+                            st.session_state.scheduling_rules.update_rule_value(rule_name, new_value)
+                    else:
+                        st.markdown(f"*Current value: {rule_data['value']} (disabled)*")
+                
+                with col3:
+                    # Status indicator
+                    if enabled:
+                        st.success("✅ Active")
+                    else:
+                        st.error("🔴 Disabled")
+                
+                st.markdown("---")
     
+    with tab2:
+        st.markdown("**Time-based scheduling rules:**")
+        time_rules = [
+            'min_break_between_shifts', 'min_hours_between_shifts',
+            'max_consecutive_days', 'enforce_availability_strict'
+        ]
+        
+        for rule_name in time_rules:
+            if rule_name in rules_summary:
+                rule_data = rules_summary[rule_name]
+                col1, col2, col3 = st.columns([1, 2, 1])
+                
+                with col1:
+                    enabled = st.checkbox(
+                        "On",
+                        value=rule_data['enabled'],
+                        key=f"toggle_{rule_name}"
+                    )
+                    if enabled != rule_data['enabled']:
+                        st.session_state.scheduling_rules.toggle_rule(rule_name, enabled)
+                
+                with col2:
+                    st.markdown(f"**{rule_data['description']}**")
+                    if enabled:
+                        if isinstance(rule_data['value'], bool):
+                            new_value = st.selectbox(
+                                "Value",
+                                [True, False],
+                                index=0 if rule_data['value'] else 1,
+                                key=f"value_{rule_name}"
+                            )
+                        else:
+                            new_value = st.number_input(
+                                "Value",
+                                value=rule_data['value'],
+                                min_value=0,
+                                max_value=168,
+                                key=f"value_{rule_name}"
+                            )
+                        
+                        if new_value != rule_data['value']:
+                            st.session_state.scheduling_rules.update_rule_value(rule_name, new_value)
+                    else:
+                        st.markdown(f"*Current value: {rule_data['value']} (disabled)*")
+                
+                with col3:
+                    if enabled:
+                        st.success("✅ Active")
+                    else:
+                        st.error("🔴 Disabled")
+                
+                st.markdown("---")
+    
+    with tab3:
+        st.markdown("**Workload balancing rules:**")
+        workload_rules = [
+            'max_weekly_hours', 'balance_workload', 'prefer_full_shifts',
+            'max_opening_shifts_per_week', 'max_closing_shifts_per_week'
+        ]
+        
+        for rule_name in workload_rules:
+            if rule_name in rules_summary:
+                rule_data = rules_summary[rule_name]
+                col1, col2, col3 = st.columns([1, 2, 1])
+                
+                with col1:
+                    enabled = st.checkbox(
+                        "On",
+                        value=rule_data['enabled'],
+                        key=f"toggle_{rule_name}"
+                    )
+                    if enabled != rule_data['enabled']:
+                        st.session_state.scheduling_rules.toggle_rule(rule_name, enabled)
+                
+                with col2:
+                    st.markdown(f"**{rule_data['description']}**")
+                    if enabled:
+                        if isinstance(rule_data['value'], bool):
+                            new_value = st.selectbox(
+                                "Value",
+                                [True, False],
+                                index=0 if rule_data['value'] else 1,
+                                key=f"value_{rule_name}"
+                            )
+                        else:
+                            new_value = st.number_input(
+                                "Value",
+                                value=rule_data['value'],
+                                min_value=0,
+                                max_value=80,
+                                key=f"value_{rule_name}"
+                            )
+                        
+                        if new_value != rule_data['value']:
+                            st.session_state.scheduling_rules.update_rule_value(rule_name, new_value)
+                    else:
+                        st.markdown(f"*Current value: {rule_data['value']} (disabled)*")
+                
+                with col3:
+                    if enabled:
+                        st.success("✅ Active")
+                    else:
+                        st.error("🔴 Disabled")
+                
+                st.markdown("---")
+    
+    with tab4:
+        st.markdown("**Advanced scheduling rules:**")
+        advanced_rules = [
+            'min_staffing_per_shift', 'require_weekend_coverage'
+        ]
+        
+        for rule_name in advanced_rules:
+            if rule_name in rules_summary:
+                rule_data = rules_summary[rule_name]
+                col1, col2, col3 = st.columns([1, 2, 1])
+                
+                with col1:
+                    enabled = st.checkbox(
+                        "On",
+                        value=rule_data['enabled'],
+                        key=f"toggle_{rule_name}"
+                    )
+                    if enabled != rule_data['enabled']:
+                        st.session_state.scheduling_rules.toggle_rule(rule_name, enabled)
+                
+                with col2:
+                    st.markdown(f"**{rule_data['description']}**")
+                    if enabled:
+                        if isinstance(rule_data['value'], bool):
+                            new_value = st.selectbox(
+                                "Value",
+                                [True, False],
+                                index=0 if rule_data['value'] else 1,
+                                key=f"value_{rule_name}"
+                            )
+                        else:
+                            new_value = st.number_input(
+                                "Value",
+                                value=rule_data['value'],
+                                min_value=0,
+                                max_value=10,
+                                key=f"value_{rule_name}"
+                            )
+                        
+                        if new_value != rule_data['value']:
+                            st.session_state.scheduling_rules.update_rule_value(rule_name, new_value)
+                    else:
+                        st.markdown(f"*Current value: {rule_data['value']} (disabled)*")
+                
+                with col3:
+                    if enabled:
+                        st.success("✅ Active")
+                    else:
+                        st.error("🔴 Disabled")
+                
+                st.markdown("---")
+    
+    # Rules summary section
+    st.markdown("---")
+    st.subheader("📊 Rules Summary")
+    
+    # Count enabled/disabled rules
+    enabled_count = sum(1 for rule in rules_summary.values() if rule['enabled'])
+    total_count = len(rules_summary)
+    disabled_count = total_count - enabled_count
+    
+    col1, col2, col3 = st.columns(3)
     with col1:
-        st.markdown("**Daily Limits:**")
-        max_shifts_per_day = st.number_input(
-            "Max shifts per day per person",
-            min_value=1,
-            max_value=5,
-            value=current_rules.get('max_shifts_per_day', 1),
-            key="max_shifts_per_day"
-        )
-        
-        max_hours_per_day = st.number_input(
-            "Max hours per day per person",
-            min_value=1,
-            max_value=24,
-            value=current_rules.get('max_hours_per_day', 9),
-            key="max_hours_per_day"
-        )
-        
-        overtime_threshold = st.number_input(
-            "Overtime threshold (hours)",
-            min_value=1,
-            max_value=24,
-            value=current_rules.get('overtime_threshold', 8),
-            key="overtime_threshold"
-        )
-    
+        st.metric("Total Rules", total_count)
     with col2:
-        st.markdown("**Weekly Limits:**")
-        max_weekly_hours = st.number_input(
-            "Max weekly hours per person",
-            min_value=1,
-            max_value=168,
-            value=current_rules.get('max_weekly_hours', 40),
-            key="max_weekly_hours"
-        )
-        
-        max_consecutive_days = st.number_input(
-            "Max consecutive working days",
-            min_value=1,
-            max_value=7,
-            value=current_rules.get('max_consecutive_days', 6),
-            key="max_consecutive_days"
-        )
-        
-        min_break_between_shifts = st.number_input(
-            "Min break between shifts (hours)",
-            min_value=0,
-            max_value=24,
-            value=current_rules.get('min_break_between_shifts', 8),
-            key="min_break_between_shifts"
-        )
+        st.metric("Enabled Rules", enabled_count, delta=None)
+    with col3:
+        st.metric("Disabled Rules", disabled_count, delta=None)
     
-    # Boolean rules
-    st.markdown("**General Rules:**")
+    # File upload section (at bottom)
+    st.markdown("---")
+    st.subheader("📁 Advanced: Upload Rules File")
     
-    col1, col2 = st.columns(2)
+    uploaded_file = st.file_uploader(
+        "Upload a CSV file with custom rules (optional)",
+        type=['csv', 'xlsx'],
+        key="rules_upload"
+    )
     
-    with col1:
-        require_weekend_coverage = st.checkbox(
-            "Require weekend coverage",
-            value=current_rules.get('require_weekend_coverage', True),
-            key="require_weekend_coverage"
-        )
-        
-        allow_split_shifts = st.checkbox(
-            "Allow split shifts",
-            value=current_rules.get('allow_split_shifts', False),
-            key="allow_split_shifts"
-        )
+    if uploaded_file is not None:
+        try:
+            if uploaded_file.name.endswith('.csv'):
+                rules_df = pd.read_csv(uploaded_file)
+            else:
+                rules_df = pd.read_excel(uploaded_file)
+            
+            st.session_state.scheduling_rules.load_rules_from_file(rules_df)
+            st.success("✅ Rules loaded successfully!")
+            st.rerun()
+            
+        except Exception as e:
+            st.error(f"❌ Error loading rules: {str(e)}")
     
-    with col2:
-        max_opening_shifts = st.number_input(
-            "Max opening shifts per week",
-            min_value=0,
-            max_value=7,
-            value=current_rules.get('max_opening_shifts_per_week', 3),
-            key="max_opening_shifts"
-        )
-        
-        max_closing_shifts = st.number_input(
-            "Max closing shifts per week",
-            min_value=0,
-            max_value=7,
-            value=current_rules.get('max_closing_shifts_per_week', 3),
-            key="max_closing_shifts"
-        )
+    # Template download
+    template_data = st.session_state.scheduling_rules.get_rules_template()
+    template_df = pd.DataFrame(template_data)
+    
+    csv_data = template_df.to_csv(index=False)
+    st.download_button(
+        label="📥 Download Rules Template",
+        data=csv_data,
+        file_name="scheduling_rules_template.csv",
+        mime="text/csv"
+    )
     
     # Update rules button
     if st.button("💾 Update Rules", type="primary"):
