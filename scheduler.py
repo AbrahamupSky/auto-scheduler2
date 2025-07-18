@@ -194,11 +194,20 @@ class TeamScheduler:
     
     def _check_position_qualification(self, person, shift):
         """Check if person has the required position qualification for the shift"""
-        # Check if this is a Leadership shift
-        if 'Leadership' in shift['Job_Type']:
+        # Check if this is a Leadership shift (check both shift name and job type)
+        shift_name = shift.get('Shift', '')
+        job_type = shift.get('Job_Type', '')
+        
+        if 'Leadership' in shift_name or 'Leadership' in job_type:
             # Only Directors and Team Leaders can work leadership shifts
             position = self.position_qualifications.get(person, '')
-            return position in ['Director', 'Team Leader']
+            qualified = position in ['Director', 'Team Leader']
+            
+            # Debug: Print qualification check for troubleshooting
+            if not qualified:
+                print(f"Position check failed: {person} (position: '{position}') cannot work Leadership shift '{shift_name}'")
+            
+            return qualified
         
         # For non-leadership shifts, all positions are qualified
         return True
