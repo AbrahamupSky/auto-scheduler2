@@ -31,6 +31,7 @@ class Employee(Base):
     name = Column(String, index=True)
     team_id = Column(Integer, ForeignKey("teams.id"))
     job_capabilities = Column(Text)  # JSON string of capabilities
+    position = Column(String, default="Team Member")  # Position like Director, Team Leader, etc.
     active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     
@@ -149,12 +150,31 @@ class DatabaseManager:
                 ).first()
                 
                 if not employee:
+                    # Extract job capabilities from the Job column
+                    job_info = row.get('Job', 'General')
+                    if job_info and str(job_info).strip():
+                        job_caps = [job.strip() for job in str(job_info).split(',')]
+                    else:
+                        job_caps = ["General"]
+                    
                     employee = Employee(
                         name=row['Name'],
                         team_id=team.id,
-                        job_capabilities=json.dumps(["General"])
+                        job_capabilities=json.dumps(job_caps),
+                        position=row.get('Position', 'Team Member')
                     )
                     session.add(employee)
+                    session.commit()
+                else:
+                    # Update existing employee with job and position info
+                    job_info = row.get('Job', 'General')
+                    if job_info and str(job_info).strip():
+                        job_caps = [job.strip() for job in str(job_info).split(',')]
+                    else:
+                        job_caps = ["General"]
+                    
+                    employee.job_capabilities = json.dumps(job_caps)
+                    employee.position = row.get('Position', 'Team Member')
                     session.commit()
                 
                 # Clear existing availability
@@ -354,11 +374,11 @@ class DatabaseManager:
                     else:
                         row[avail.day_of_week] = None
                 
-                # Add job and position info from job_capabilities
+                # Add job and position info from database
                 try:
                     job_caps = json.loads(employee.job_capabilities) if employee.job_capabilities else []
                     row['Job'] = ', '.join(job_caps) if job_caps else 'General'
-                    row['Position'] = 'Team Member'  # Default, could be enhanced
+                    row['Position'] = employee.position if employee.position else 'Team Member'
                 except:
                     row['Job'] = 'General'
                     row['Position'] = 'Team Member'

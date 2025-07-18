@@ -368,6 +368,20 @@ def irregular_events_page():
         # Debug: Show availability data status
         if st.session_state.availability_data is not None:
             st.success("✅ Availability data loaded - Group selection available")
+            
+            # Debug: Show column information
+            st.write(f"**Debug Info:** Data has {len(st.session_state.availability_data)} rows")
+            st.write(f"**Available columns:** {list(st.session_state.availability_data.columns)}")
+            
+            # Debug: Show Job and Position data
+            if 'Job' in st.session_state.availability_data.columns:
+                unique_jobs = st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique()
+                st.write(f"**Jobs found:** {list(unique_jobs)}")
+            
+            if 'Position' in st.session_state.availability_data.columns:
+                unique_positions = st.session_state.availability_data['Position'].dropna().unique()
+                st.write(f"**Positions found:** {list(unique_positions)}")
+            
             st.write("**Filter by criteria (leave 'Any' to include all):**")
             
             # Job type filter
