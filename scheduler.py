@@ -253,6 +253,10 @@ class TeamScheduler:
                 if availability is None:
                     continue  # Person is not available
                 
+                # Check if shift times fall within person's available time window
+                if not self._is_available_for_shift_time(person, shift, availability):
+                    continue  # Person is not available during shift hours
+                
                 # Check if person can do this job type
                 if person in self.job_capabilities:
                     if shift['Job_Type'] in self.job_capabilities[person] or 'General' in self.job_capabilities[person]:
@@ -265,6 +269,22 @@ class TeamScheduler:
                                     available_people.append(person)
         
         return available_people
+    
+    def _is_available_for_shift_time(self, person, shift, availability):
+        """Check if person's availability window covers the entire shift time"""
+        if availability is None:
+            return False
+        
+        # Convert shift times to minutes for comparison
+        shift_start = self._parse_time_to_minutes(shift['Start_Time'])
+        shift_end = self._parse_time_to_minutes(shift['End_Time'])
+        
+        # Convert availability times to minutes
+        avail_start = self._parse_time_to_minutes(availability['start'])
+        avail_end = self._parse_time_to_minutes(availability['end'])
+        
+        # Check if entire shift falls within availability window
+        return shift_start >= avail_start and shift_end <= avail_end
     
     def _check_position_qualification(self, person, shift):
         """Check if person has the required position qualification for the shift"""
