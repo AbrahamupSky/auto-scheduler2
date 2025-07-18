@@ -49,8 +49,10 @@ class TeamScheduler:
                 # First, add irregular events for this day (these ignore normal rules)
                 irregular_assignments = self._get_irregular_events_for_day(date)
                 for person, event_info in irregular_assignments.items():
-                    schedule.loc[person, start_col] = event_info['start_time']
-                    schedule.loc[person, end_col] = event_info['end_time']
+                    # Use descriptive event name with time
+                    event_display = f"{event_info['event_name']} ({event_info['start_time']}-{event_info['end_time']})"
+                    schedule.loc[person, start_col] = event_display
+                    schedule.loc[person, end_col] = ""  # Clear end column for events
                 
                 # Get shifts for this day
                 day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
@@ -64,23 +66,21 @@ class TeamScheduler:
                     irregular_assignments  # Pass irregular events as exceptions
                 )
                 
-                # Update schedule with start and end times for regular shifts
+                # Update schedule with regular shifts
                 for person, assignment in day_assignments.items():
                     if assignment:
-                        # Parse the assignment to extract start and end times
-                        start_time, end_time = self._parse_assignment_times(assignment)
-                        
-                        # If person has an irregular event, combine with regular shift
+                        # If person has an irregular event, add regular shift to the same cell
                         if person in irregular_assignments:
-                            # Show both the event and the shift
+                            # Combine event and shift in start column
                             event_info = irregular_assignments[person]
-                            combined_start = f"{event_info['start_time']}, {start_time}"
-                            combined_end = f"{event_info['end_time']}, {end_time}"
-                            schedule.loc[person, start_col] = combined_start
-                            schedule.loc[person, end_col] = combined_end
+                            event_display = f"{event_info['event_name']} ({event_info['start_time']}-{event_info['end_time']})"
+                            combined_display = f"{event_display}; {assignment}"
+                            schedule.loc[person, start_col] = combined_display
+                            schedule.loc[person, end_col] = ""  # Clear end column
                         else:
-                            schedule.loc[person, start_col] = start_time
-                            schedule.loc[person, end_col] = end_time
+                            # Just show the regular shift assignment
+                            schedule.loc[person, start_col] = assignment
+                            schedule.loc[person, end_col] = ""  # Clear end column since description is included
             
             return schedule
             
@@ -151,8 +151,9 @@ class TeamScheduler:
                 allow_overtime
             )
             
-            # Assign the shift
-            shift_assignment = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
+            # Create descriptive shift assignment with job type and position info
+            shift_description = self._create_shift_description(shift)
+            shift_assignment = f"{shift_description} ({shift['Start_Time']}-{shift['End_Time']})"
             
             for person in selected_people:
                 if person in assignments:
@@ -162,6 +163,35 @@ class TeamScheduler:
                 assigned_people.add(person)  # Mark person as assigned
         
         return assignments
+    
+    def _create_shift_description(self, shift):
+        """Create a descriptive name for the shift"""
+        job_type = shift.get('Job_Type', 'General')
+        shift_name = shift.get('Shift', 'Shift')
+        
+        # Create meaningful descriptions based on job type and shift name
+        if 'Leadership' in shift_name:
+            if job_type == 'FOH':
+                return "FOH Leadership"
+            elif job_type == 'BOH':
+                return "BOH Leadership"
+            elif job_type == 'Prep':
+                return "Prep Leadership"
+            elif job_type == 'Truck':
+                return "Truck Leadership"
+            else:
+                return f"{job_type} Leadership"
+        elif job_type == 'Prep':
+            return "Prep"
+        elif job_type == 'Truck':
+            return "Truck"
+        elif job_type == 'FOH':
+            return "FOH"
+        elif job_type == 'BOH':
+            return "BOH"
+        else:
+            # Use the shift name as fallback
+            return shift_name
     
     def _find_available_people(self, shift, date, current_assignments, irregular_assignments=None):
         """Find people available for a specific shift"""
@@ -217,14 +247,30 @@ class TeamScheduler:
         for event in self.irregular_events:
             if event['date'] == date.date():
                 person = event['person']
+                
+                # Create descriptive event name
+                event_description = self._create_event_description(event)
+                
                 irregular_assignments[person] = {
                     'start_time': event['start_time'].strftime('%H:%M'),
                     'end_time': event['end_time'].strftime('%H:%M'),
                     'event_type': event['type'],
-                    'description': event.get('description', '')
+                    'description': event.get('description', ''),
+                    'event_name': event_description
                 }
         
         return irregular_assignments
+    
+    def _create_event_description(self, event):
+        """Create a descriptive name for irregular events"""
+        event_type = event.get('type', 'Event')
+        description = event.get('description', '').strip()
+        
+        # Use description if available, otherwise use event type
+        if description:
+            return description
+        else:
+            return event_type
     
     def _has_irregular_conflict(self, person, date, shift):
         """Check if person has irregular event conflict"""
