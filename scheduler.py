@@ -67,31 +67,20 @@ class TeamScheduler:
                 # Update schedule with start and end times for regular shifts
                 for person, assignment in day_assignments.items():
                     if assignment:
-                        # Only skip if person has a rule-ignoring irregular event
-                        skip_person = False
-                        if person in irregular_assignments:
-                            for event in self.irregular_events:
-                                if (event['person'] == person and 
-                                    event['date'] == date.date() and
-                                    event.get('ignore_scheduling_rules', True)):
-                                    skip_person = True
-                                    break
+                        # Parse the assignment to extract start and end times
+                        start_time, end_time = self._parse_assignment_times(assignment)
                         
-                        if not skip_person:
-                            # Parse the assignment to extract start and end times
-                            start_time, end_time = self._parse_assignment_times(assignment)
-                            
-                            # If person has a rule-following irregular event, combine with regular shift
-                            if person in irregular_assignments:
-                                # Show both the event and the shift (simplified display)
-                                event_info = irregular_assignments[person]
-                                combined_start = f"{event_info['start_time']}, {start_time}"
-                                combined_end = f"{event_info['end_time']}, {end_time}"
-                                schedule.loc[person, start_col] = combined_start
-                                schedule.loc[person, end_col] = combined_end
-                            else:
-                                schedule.loc[person, start_col] = start_time
-                                schedule.loc[person, end_col] = end_time
+                        # If person has an irregular event, combine with regular shift
+                        if person in irregular_assignments:
+                            # Show both the event and the shift
+                            event_info = irregular_assignments[person]
+                            combined_start = f"{event_info['start_time']}, {start_time}"
+                            combined_end = f"{event_info['end_time']}, {end_time}"
+                            schedule.loc[person, start_col] = combined_start
+                            schedule.loc[person, end_col] = combined_end
+                        else:
+                            schedule.loc[person, start_col] = start_time
+                            schedule.loc[person, end_col] = end_time
             
             return schedule
             
@@ -124,14 +113,14 @@ class TeamScheduler:
         assignments = {}
         assigned_people = set()  # Track who has been assigned
         
-        # Only people with irregular events that ignore scheduling rules are considered "pre-assigned" for workload balancing
+        # People with rule-following irregular events that create time conflicts are considered "pre-assigned" for workload balancing
         if irregular_assignments:
             for person in irregular_assignments.keys():
-                # Check if this person has a rule-ignoring event
+                # Check if this person has a rule-following event (which creates real conflicts)
                 for event in self.irregular_events:
                     if (event['person'] == person and 
                         event['date'] == date.date() and
-                        event.get('ignore_scheduling_rules', True)):  # Default to True for backward compatibility
+                        not event.get('ignore_scheduling_rules', True)):  # Only rule-following events affect workload
                         assigned_people.add(person)
                         break
         
@@ -236,9 +225,10 @@ class TeamScheduler:
             if (event['person'] == person and 
                 event['date'] == date.date()):
                 
-                # If the event ignores scheduling rules, it's a conflict (person shouldn't get regular shifts)
+                # If the event ignores scheduling rules, person can still work regular shifts
                 if event.get('ignore_scheduling_rules', True):
-                    return True
+                    # No conflict - person can work both irregular event and regular shifts
+                    continue
                 
                 # If the event follows rules, check for actual time conflicts
                 else:

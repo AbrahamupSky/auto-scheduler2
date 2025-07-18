@@ -122,9 +122,11 @@ Preferred communication style: Simple, everyday language.
 - **Implemented comprehensive data persistence**: Added PostgreSQL database integration with automatic loading of all team data, availability, shifts, and irregular events between sessions
 - **Added data status monitoring**: Created real-time sidebar display showing current data status (number of people, shifts, events) for better user awareness
 - **Enhanced time parsing error handling**: Fixed malformed time entry parsing to handle entries like '11a' (should be '11am') and '215pm' (should be '2:15pm') gracefully
+- **Fixed job/position dropdown loading**: Updated database to properly store and load Job and Position data from uploaded files, enabling correct group selection in irregular events
+- **Resolved schedule generation errors**: Fixed NaN and None value handling in data processing to prevent "float has no strip method" errors
+- **Corrected irregular events scheduling logic**: Fixed critical bug where people with irregular events were being excluded from regular shift assignments - now people with "ignore rules" events can still receive regular shifts based on their position qualifications
 - **Integrated irregular events into schedule generation**: Modified scheduler to include irregular events in the schedule while treating them as exceptions to normal rules
 - **Enhanced schedule display**: Added clear visualization of irregular events within the schedule view with event summaries
-- **Improved workload balancing**: People with irregular events are automatically excluded from regular shift assignments to prevent overloading
 - **Fixed Streamlit form state issues**: Resolved dropdown selection problems in irregular events page by moving selection logic outside form context
 - **Added event exception handling**: Irregular events bypass normal scheduling rules like "only 1 shift per day" - they appear in the schedule but don't count against limits
 
