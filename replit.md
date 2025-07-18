@@ -129,6 +129,10 @@ Preferred communication style: Simple, everyday language.
 - **Enhanced schedule display**: Added clear visualization of irregular events within the schedule view with event summaries
 - **Fixed Streamlit form state issues**: Resolved dropdown selection problems in irregular events page by moving selection logic outside form context
 - **Added event exception handling**: Irregular events bypass normal scheduling rules like "only 1 shift per day" - they appear in the schedule but don't count against limits
+- **Fixed position qualification enforcement**: Updated scheduler to properly check shift names for "Leadership" designation, preventing Team Members from being assigned to Leadership shifts
+- **Resolved irregular events persistence**: Fixed database schema issue by adding missing `ignore_scheduling_rules` column, enabling proper event saving and loading between sessions
+- **Implemented AM/PM time format**: Updated irregular events page to use user-friendly AM/PM time inputs instead of 24-hour format, with proper validation and error handling
+- **Enhanced time conflict detection**: Improved scheduling logic to prevent double-booking by checking time overlaps between irregular events and regular shifts while maintaining proper time format compatibility
 
 ### July 17, 2025
 - **Fixed scheduling display issue**: Removed conflicting DataFrame styling that was preventing start times from displaying properly
