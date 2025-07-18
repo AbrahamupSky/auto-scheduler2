@@ -33,9 +33,16 @@ class TeamScheduler:
                 day_name = date.strftime('%A %m/%d')
                 columns.extend([f"{day_name} Start", f"{day_name} End"])
             
+            # Get all people (from availability data + irregular events)
+            all_people = set(self.availability_data['Name'].unique())
+            
+            # Add people from irregular events who might not be in availability data
+            for event in self.irregular_events:
+                all_people.add(event['person'])
+            
             # Initialize schedule dataframe
             schedule = pd.DataFrame(
-                index=self.availability_data['Name'].unique(),
+                index=sorted(list(all_people)),
                 columns=columns
             )
             
@@ -51,8 +58,9 @@ class TeamScheduler:
                 for person, event_info in irregular_assignments.items():
                     # Use descriptive event name with time
                     event_display = f"{event_info['event_name']} ({event_info['start_time']}-{event_info['end_time']})"
-                    schedule.loc[person, start_col] = event_display
-                    schedule.loc[person, end_col] = ""  # Clear end column for events
+                    if person in schedule.index:
+                        schedule.loc[person, start_col] = event_display
+                        schedule.loc[person, end_col] = ""  # Clear end column for events
                 
                 # Get shifts for this day
                 day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
@@ -153,7 +161,10 @@ class TeamScheduler:
             
             # Create descriptive shift assignment with job type and position info
             shift_description = self._create_shift_description(shift)
-            shift_assignment = f"{shift_description} ({shift['Start_Time']}-{shift['End_Time']})"
+            # Convert times to AM/PM format
+            start_time_ampm = self._convert_to_ampm(shift['Start_Time'])
+            end_time_ampm = self._convert_to_ampm(shift['End_Time'])
+            shift_assignment = f"{shift_description} ({start_time_ampm}-{end_time_ampm})"
             
             for person in selected_people:
                 if person in assignments:
@@ -252,8 +263,8 @@ class TeamScheduler:
                 event_description = self._create_event_description(event)
                 
                 irregular_assignments[person] = {
-                    'start_time': event['start_time'].strftime('%H:%M'),
-                    'end_time': event['end_time'].strftime('%H:%M'),
+                    'start_time': event['start_time'].strftime('%I:%M %p'),
+                    'end_time': event['end_time'].strftime('%I:%M %p'),
                     'event_type': event['type'],
                     'description': event.get('description', ''),
                     'event_name': event_description
@@ -361,6 +372,42 @@ class TeamScheduler:
         if hasattr(time_obj, 'hour') and hasattr(time_obj, 'minute'):
             return time_obj.hour * 60 + time_obj.minute
         return 0
+    
+    def _convert_to_ampm(self, time_str):
+        """Convert time string to AM/PM format"""
+        try:
+            if isinstance(time_str, str):
+                # Handle various time formats
+                if ':' in time_str:
+                    # Handle 24-hour format
+                    parts = time_str.split(':')
+                    hour = int(parts[0])
+                    minute = int(parts[1])
+                    
+                    # Convert to 12-hour format
+                    if hour == 0:
+                        return f"12:{minute:02d} AM"
+                    elif hour < 12:
+                        return f"{hour}:{minute:02d} AM"
+                    elif hour == 12:
+                        return f"12:{minute:02d} PM"
+                    else:
+                        return f"{hour-12}:{minute:02d} PM"
+                else:
+                    # Handle hour only
+                    hour = int(time_str)
+                    if hour == 0:
+                        return "12:00 AM"
+                    elif hour < 12:
+                        return f"{hour}:00 AM"
+                    elif hour == 12:
+                        return "12:00 PM"
+                    else:
+                        return f"{hour-12}:00 PM"
+            
+            return str(time_str)  # Return as-is if can't parse
+        except:
+            return str(time_str)
     
     def _parse_time_to_minutes(self, time_str):
         """Convert time string to minutes since midnight"""
