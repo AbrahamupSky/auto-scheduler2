@@ -56,8 +56,33 @@ def main():
             options=list(team_options.keys()),
             key="team_selector"
         )
-        st.session_state.current_team_id = team_options[selected_team]
-        st.session_state.team_name = selected_team
+        new_team_id = team_options[selected_team]
+        
+        # Load team data if team changed
+        if st.session_state.current_team_id != new_team_id:
+            st.session_state.current_team_id = new_team_id
+            st.session_state.team_name = selected_team
+            
+            # Load team data from database
+            try:
+                availability_df, shifts_df = db_manager.load_team_data(new_team_id)
+                if availability_df is not None and shifts_df is not None:
+                    st.session_state.availability_data = availability_df
+                    st.session_state.shifts_data = shifts_df
+                    
+                    # Load irregular events
+                    events_list = db_manager.load_irregular_events(new_team_id)
+                    st.session_state.irregular_events = events_list
+                    
+                    st.sidebar.success(f"✅ Data loaded for {selected_team}")
+                else:
+                    # No data found, reset to empty state
+                    st.session_state.availability_data = None
+                    st.session_state.shifts_data = None
+                    st.session_state.irregular_events = []
+                    st.sidebar.info(f"📝 No data found for {selected_team}. Upload data to get started.")
+            except Exception as e:
+                st.sidebar.error(f"❌ Error loading team data: {str(e)}")
     else:
         st.sidebar.info("No teams created yet. Upload data to create a team.")
     
@@ -68,6 +93,30 @@ def main():
         st.session_state.current_team_id = None
     
     st.sidebar.markdown("---")
+    
+    # Show data status
+    if st.session_state.current_team_id:
+        st.sidebar.subheader("Data Status")
+        
+        # Availability data status
+        if st.session_state.availability_data is not None:
+            st.sidebar.success(f"✅ Availability: {len(st.session_state.availability_data)} people")
+        else:
+            st.sidebar.warning("⚠️ No availability data")
+        
+        # Shifts data status
+        if st.session_state.shifts_data is not None:
+            st.sidebar.success(f"✅ Shifts: {len(st.session_state.shifts_data)} shifts")
+        else:
+            st.sidebar.warning("⚠️ No shifts data")
+        
+        # Irregular events status
+        if st.session_state.irregular_events:
+            st.sidebar.success(f"✅ Events: {len(st.session_state.irregular_events)} events")
+        else:
+            st.sidebar.info("📝 No irregular events")
+        
+        st.sidebar.markdown("---")
     
     page = st.sidebar.selectbox(
         "Choose a page",

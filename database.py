@@ -110,6 +110,7 @@ class IrregularEvent(Base):
     start_time = Column(String)
     end_time = Column(String)
     description = Column(Text)
+    ignore_scheduling_rules = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
@@ -220,7 +221,8 @@ class DatabaseManager:
                         event_date=event['date'],
                         start_time=str(event['start_time']),
                         end_time=str(event['end_time']),
-                        description=event.get('description', '')
+                        description=event.get('description', ''),
+                        ignore_scheduling_rules=event.get('ignore_scheduling_rules', True)
                     )
                     session.add(irregular_event)
             
@@ -315,6 +317,104 @@ class DatabaseManager:
             
             return schedule_list
             
+        finally:
+            session.close()
+    
+    def load_team_data(self, team_id):
+        """Load team availability and shifts data from database"""
+        session = self.get_session()
+        try:
+            # Get team
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                return None, None
+            
+            # Get employees and their availability
+            employees = session.query(Employee).filter(
+                Employee.team_id == team_id,
+                Employee.active == True
+            ).all()
+            
+            if not employees:
+                return None, None
+            
+            # Build availability DataFrame
+            availability_data = []
+            for employee in employees:
+                row = {'Name': employee.name}
+                
+                # Get availability for each day
+                availability_records = session.query(Availability).filter(
+                    Availability.employee_id == employee.id
+                ).all()
+                
+                for avail in availability_records:
+                    if avail.is_available:
+                        row[avail.day_of_week] = f"{avail.start_time}-{avail.end_time}"
+                    else:
+                        row[avail.day_of_week] = None
+                
+                # Add job and position info from job_capabilities
+                try:
+                    job_caps = json.loads(employee.job_capabilities) if employee.job_capabilities else []
+                    row['Job'] = ', '.join(job_caps) if job_caps else 'General'
+                    row['Position'] = 'Team Member'  # Default, could be enhanced
+                except:
+                    row['Job'] = 'General'
+                    row['Position'] = 'Team Member'
+                
+                availability_data.append(row)
+            
+            availability_df = pd.DataFrame(availability_data)
+            
+            # Get shifts data
+            shifts = session.query(Shift).filter(Shift.active == True).all()
+            shifts_data = []
+            for shift in shifts:
+                shifts_data.append({
+                    'Shift': shift.name,
+                    'Day': shift.day_of_week,
+                    'Start_Time': shift.start_time,
+                    'End_Time': shift.end_time,
+                    'Job_Type': shift.job_type
+                })
+            
+            shifts_df = pd.DataFrame(shifts_data)
+            
+            return availability_df, shifts_df
+            
+        except Exception as e:
+            return None, None
+        finally:
+            session.close()
+    
+    def load_irregular_events(self, team_id):
+        """Load irregular events for a team"""
+        session = self.get_session()
+        try:
+            # Get all irregular events for the team
+            events = session.query(IrregularEvent).join(Employee).filter(
+                Employee.team_id == team_id
+            ).all()
+            
+            events_list = []
+            for event in events:
+                events_list.append({
+                    'type': event.event_type,
+                    'person': event.employee.name,
+                    'date': event.event_date,
+                    'start_time': datetime.strptime(event.start_time, '%H:%M:%S').time(),
+                    'end_time': datetime.strptime(event.end_time, '%H:%M:%S').time(),
+                    'description': event.description or '',
+                    'group_type': 'Individual Person',
+                    'group_identifier': f"Individual: {event.employee.name}",
+                    'ignore_scheduling_rules': event.ignore_scheduling_rules
+                })
+            
+            return events_list
+            
+        except Exception as e:
+            return []
         finally:
             session.close()
     
