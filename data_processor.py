@@ -70,6 +70,10 @@ class DataProcessor:
             if 'Job' in df.columns and 'Position' in df.columns:
                 return self._process_new_shifts_format(df)
             
+            # Check if this is the template format (shift names in first column, days as columns)
+            if self._is_template_format(df):
+                return self._process_template_shifts_format(df)
+            
             # Check for required columns in old format
             required_cols = ['Shift', 'Day', 'Start_Time', 'End_Time']
             missing_cols = [col for col in required_cols if col not in df.columns]
@@ -138,6 +142,158 @@ class DataProcessor:
         df = df.reset_index(drop=True)
         
         return df
+    
+    def _is_template_format(self, df):
+        """Check if this is the template format (shift names in first column, days as columns)"""
+        # Check if first column contains shift types and other columns are days
+        if df.empty:
+            return False
+        
+        # Check if we have day columns
+        days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        day_columns = [col for col in df.columns if col in days]
+        
+        if len(day_columns) == 0:
+            return False
+        
+        # Check if first column contains shift-like names
+        first_col = df.columns[0]
+        first_col_values = df[first_col].dropna().astype(str).str.strip()
+        
+        # Look for common shift types
+        shift_keywords = ['prep', 'boh', 'foh', 'truck', 'general', 'shift', 'leader']
+        has_shift_keywords = any(
+            any(keyword in str(val).lower() for keyword in shift_keywords)
+            for val in first_col_values
+        )
+        
+        return has_shift_keywords and len(day_columns) >= 3
+    
+    def _process_template_shifts_format(self, df):
+        """Process template format shifts (shift names in first column, days as columns)"""
+        processed_shifts = []
+        
+        # Get the first column name (shift type column)
+        shift_col = df.columns[0]
+        
+        # Get day columns
+        days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        day_columns = [col for col in df.columns if col in days]
+        
+        for _, row in df.iterrows():
+            shift_name = str(row[shift_col]).strip()
+            
+            # Skip empty rows
+            if not shift_name or shift_name == 'nan':
+                continue
+            
+            # Parse shift name to extract job type and position
+            job_type, position = self._parse_shift_name(shift_name)
+            
+            # Process each day
+            for day in day_columns:
+                time_range = row.get(day, '')
+                
+                # Skip empty time ranges
+                if pd.isna(time_range) or not str(time_range).strip():
+                    continue
+                
+                time_range = str(time_range).strip()
+                
+                # Parse time range
+                start_time, end_time = self._parse_time_range(time_range)
+                
+                if start_time and end_time:
+                    processed_shifts.append({
+                        'Shift': f"{job_type} - {position}",
+                        'Job_Type': job_type,
+                        'Position': position,
+                        'Day': day,
+                        'Start_Time': start_time,
+                        'End_Time': end_time
+                    })
+        
+        # Convert to DataFrame
+        result_df = pd.DataFrame(processed_shifts)
+        
+        if result_df.empty:
+            raise ValueError("No valid shifts found in template format")
+        
+        return result_df
+    
+    def _parse_shift_name(self, shift_name):
+        """Parse shift name to extract job type and position"""
+        shift_name = shift_name.lower().strip()
+        
+        # Determine job type
+        if 'prep' in shift_name:
+            job_type = 'Prep'
+        elif 'boh' in shift_name:
+            job_type = 'BOH'
+        elif 'foh' in shift_name:
+            job_type = 'FOH'
+        elif 'truck' in shift_name:
+            job_type = 'Truck'
+        else:
+            job_type = 'General'
+        
+        # Determine position
+        if 'shift leader' in shift_name or 'leader' in shift_name:
+            position = 'Leadership'
+        elif 'general' in shift_name:
+            position = 'Anyone'
+        else:
+            # For basic prep, truck, etc.
+            position = 'Anyone'
+        
+        return job_type, position
+    
+    def _parse_time_range(self, time_range):
+        """Parse time range string like '5:30 AM - 7:00 AM'"""
+        try:
+            if ' - ' in time_range:
+                start_str, end_str = time_range.split(' - ', 1)
+                start_time = self._parse_time_to_24h(start_str.strip())
+                end_time = self._parse_time_to_24h(end_str.strip())
+                return start_time, end_time
+            else:
+                return None, None
+        except:
+            return None, None
+    
+    def _parse_time_to_24h(self, time_str):
+        """Convert time string to 24-hour format"""
+        try:
+            time_str = time_str.strip().upper()
+            
+            # Handle AM/PM
+            if time_str.endswith('AM'):
+                time_str = time_str[:-2].strip()
+                is_pm = False
+            elif time_str.endswith('PM'):
+                time_str = time_str[:-2].strip()
+                is_pm = True
+            else:
+                return None
+            
+            # Parse hour and minute
+            if ':' in time_str:
+                hour_str, minute_str = time_str.split(':')
+                hour = int(hour_str)
+                minute = int(minute_str)
+            else:
+                hour = int(time_str)
+                minute = 0
+            
+            # Convert to 24-hour format
+            if is_pm and hour != 12:
+                hour += 12
+            elif not is_pm and hour == 12:
+                hour = 0
+            
+            return f"{hour:02d}:{minute:02d}"
+        except:
+            return None
     
     def get_job_capabilities(self, availability_df):
         """Extract job capabilities from availability data"""

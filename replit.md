@@ -137,6 +137,7 @@ Preferred communication style: Simple, everyday language.
 - **Fixed irregular events display**: Resolved date comparison issues that prevented irregular events from appearing in schedule - now properly shows events with descriptions and AM/PM times
 - **Enhanced schedule readability**: Combined irregular events and regular shifts are displayed together (e.g., "Offsite meeting (8:15 AM-9:15 AM); BOH Leadership (1:30 PM-9:00 PM)") for complete schedule visibility
 - **Fixed critical availability rule enforcement**: Added proper time-based availability checking to prevent shift assignments outside workers' available time windows - resolved issue where Claudia was incorrectly assigned 2:00 PM-8:00 PM shift when her availability ended at 2:00 PM
+- **Added template format support**: Enhanced shifts file processing to support new template format with shift names in first column and days as columns (e.g., "Prep", "BOH - Shift Leader", "FOH General") - automatically detects and processes both formats seamlessly
 
 ### July 17, 2025
 - **Fixed scheduling display issue**: Removed conflicting DataFrame styling that was preventing start times from displaying properly
