@@ -235,8 +235,6 @@ class DatabaseManager:
                 ).first()
                 
                 if employee:
-                    print(f"DEBUG: Found employee {employee.name} for event {event['type']}")
-                    
                     # Check if event already exists
                     existing_event = session.query(IrregularEvent).filter(
                         IrregularEvent.employee_id == employee.id,
@@ -256,18 +254,11 @@ class DatabaseManager:
                             ignore_scheduling_rules=event.get('ignore_scheduling_rules', True)
                         )
                         session.add(irregular_event)
-                        print(f"DEBUG: Added new event for {employee.name}")
-                    else:
-                        print(f"DEBUG: Event already exists for {employee.name}")
-                else:
-                    print(f"DEBUG: Employee {event['person']} not found in team {team_id}")
             
             session.commit()
-            print(f"DEBUG: Successfully committed {len(events_list)} events to database")
             
         except Exception as e:
             session.rollback()
-            print(f"DEBUG: Error saving events: {str(e)}")
             raise e
         finally:
             session.close()
@@ -435,8 +426,6 @@ class DatabaseManager:
                 Employee.team_id == team_id
             ).all()
             
-            print(f"DEBUG: Found {len(events)} irregular events for team {team_id}")
-            
             events_list = []
             for event in events:
                 try:
@@ -459,15 +448,12 @@ class DatabaseManager:
                         'group_identifier': f"Individual: {event.employee.name}",
                         'ignore_scheduling_rules': event.ignore_scheduling_rules
                     })
-                    print(f"DEBUG: Loaded event for {event.employee.name}: {event.event_type} on {event.event_date}")
                 except Exception as time_error:
-                    print(f"DEBUG: Error parsing time for event {event.id}: {time_error}")
                     continue
             
             return events_list
             
         except Exception as e:
-            print(f"DEBUG: Error loading irregular events: {str(e)}")
             return []
         finally:
             session.close()

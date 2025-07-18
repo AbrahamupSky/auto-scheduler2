@@ -523,11 +523,9 @@ def irregular_events_page():
                 if st.session_state.current_team_id:
                     try:
                         events_to_save = st.session_state.irregular_events[-events_added:]
-                        print(f"DEBUG: Saving {len(events_to_save)} events to database for team {st.session_state.current_team_id}")
                         db_manager.save_irregular_events(st.session_state.current_team_id, events_to_save)
                         st.success("✅ Events saved to database!")
                     except Exception as e:
-                        print(f"DEBUG: Error saving events: {str(e)}")
                         st.error(f"❌ Error saving events: {str(e)}")
                 
                 st.rerun()

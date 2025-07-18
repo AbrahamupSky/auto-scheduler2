@@ -203,9 +203,7 @@ class TeamScheduler:
             position = self.position_qualifications.get(person, '')
             qualified = position in ['Director', 'Team Leader']
             
-            # Debug: Print qualification check for troubleshooting
-            if not qualified:
-                print(f"Position check failed: {person} (position: '{position}') cannot work Leadership shift '{shift_name}'")
+
             
             return qualified
         
@@ -234,10 +232,18 @@ class TeamScheduler:
             if (event['person'] == person and 
                 event['date'] == date.date()):
                 
-                # If the event ignores scheduling rules, person can still work regular shifts
+                # If the event ignores scheduling rules, check for time conflicts only
                 if event.get('ignore_scheduling_rules', True):
-                    # No conflict - person can work both irregular event and regular shifts
-                    continue
+                    # Convert both times to minutes for comparison
+                    shift_start = self._parse_time_to_minutes(shift['Start_Time'])
+                    shift_end = self._parse_time_to_minutes(shift['End_Time'])
+                    
+                    event_start = self._time_to_minutes(event['start_time'])
+                    event_end = self._time_to_minutes(event['end_time'])
+                    
+                    # Check for time overlap - if they overlap, it's a conflict
+                    if not (shift_end <= event_start or shift_start >= event_end):
+                        return True  # Times overlap - can't work both
                 
                 # If the event follows rules, check for actual time conflicts
                 else:
