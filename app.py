@@ -515,48 +515,28 @@ def irregular_events_page():
                 st.warning("⚠️ **Follows Rules**: This event will count toward normal scheduling limits and people can still be assigned other shifts.")
         
         with col2:
-            # Custom time input with AM/PM format option
-            st.write("**Start Time**")
-            col2a, col2b = st.columns([3, 1])
-            with col2a:
-                start_time_str = st.text_input("", 
-                    placeholder="9:00 AM", 
-                    help="Enter time in AM/PM format (e.g., 9:00 AM, 2:30 PM)",
-                    key="start_time_input")
-            with col2b:
-                if st.button("🕐", help="Use time picker", key="start_time_picker"):
-                    st.session_state.show_start_picker = not st.session_state.get('show_start_picker', False)
+            # Simple AM/PM time inputs
+            start_time_str = st.text_input(
+                "Start Time", 
+                placeholder="9:00 AM", 
+                help="Enter time in AM/PM format (e.g., 9:00 AM, 2:30 PM)"
+            )
             
-            if st.session_state.get('show_start_picker', False):
-                start_time_24h = st.time_input("", key="start_time_24h")
-                start_time_str = start_time_24h.strftime('%I:%M %p')
-                st.session_state.start_time_input = start_time_str
-                st.session_state.show_start_picker = False
-                st.rerun()
+            end_time_str = st.text_input(
+                "End Time", 
+                placeholder="5:00 PM", 
+                help="Enter time in AM/PM format (e.g., 5:00 PM, 11:30 PM)"
+            )
             
-            # Convert text input to time object
+            # Convert text inputs to time objects
             start_time = parse_time_input(start_time_str)
-            
-            st.write("**End Time**")
-            col2c, col2d = st.columns([3, 1])
-            with col2c:
-                end_time_str = st.text_input("", 
-                    placeholder="5:00 PM", 
-                    help="Enter time in AM/PM format (e.g., 5:00 PM, 11:30 PM)",
-                    key="end_time_input")
-            with col2d:
-                if st.button("🕐", help="Use time picker", key="end_time_picker"):
-                    st.session_state.show_end_picker = not st.session_state.get('show_end_picker', False)
-            
-            if st.session_state.get('show_end_picker', False):
-                end_time_24h = st.time_input("", key="end_time_24h")
-                end_time_str = end_time_24h.strftime('%I:%M %p')
-                st.session_state.end_time_input = end_time_str
-                st.session_state.show_end_picker = False
-                st.rerun()
-            
-            # Convert text input to time object
             end_time = parse_time_input(end_time_str)
+            
+            # Show time validation feedback
+            if start_time_str and not start_time:
+                st.error("Invalid start time format. Use: 9:00 AM")
+            if end_time_str and not end_time:
+                st.error("Invalid end time format. Use: 5:00 PM")
             
             description = st.text_area("Description (optional)")
         
