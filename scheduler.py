@@ -67,12 +67,31 @@ class TeamScheduler:
                 # Update schedule with start and end times for regular shifts
                 for person, assignment in day_assignments.items():
                     if assignment:
-                        # Skip if person already has an irregular event
-                        if person not in irregular_assignments:
+                        # Only skip if person has a rule-ignoring irregular event
+                        skip_person = False
+                        if person in irregular_assignments:
+                            for event in self.irregular_events:
+                                if (event['person'] == person and 
+                                    event['date'] == date.date() and
+                                    event.get('ignore_scheduling_rules', True)):
+                                    skip_person = True
+                                    break
+                        
+                        if not skip_person:
                             # Parse the assignment to extract start and end times
                             start_time, end_time = self._parse_assignment_times(assignment)
-                            schedule.loc[person, start_col] = start_time
-                            schedule.loc[person, end_col] = end_time
+                            
+                            # If person has a rule-following irregular event, combine with regular shift
+                            if person in irregular_assignments:
+                                # Show both the event and the shift (simplified display)
+                                event_info = irregular_assignments[person]
+                                combined_start = f"{event_info['start_time']}, {start_time}"
+                                combined_end = f"{event_info['end_time']}, {end_time}"
+                                schedule.loc[person, start_col] = combined_start
+                                schedule.loc[person, end_col] = combined_end
+                            else:
+                                schedule.loc[person, start_col] = start_time
+                                schedule.loc[person, end_col] = end_time
             
             return schedule
             
@@ -100,7 +119,7 @@ class TeamScheduler:
         assignments = {}
         assigned_people = set()  # Track who has been assigned
         
-        # People with irregular events that ignore scheduling rules are considered "assigned" for workload balancing
+        # Only people with irregular events that ignore scheduling rules are considered "pre-assigned" for workload balancing
         if irregular_assignments:
             for person in irregular_assignments.keys():
                 # Check if this person has a rule-ignoring event
@@ -156,19 +175,8 @@ class TeamScheduler:
         day_name = date.strftime('%A')
         
         for person in self.availability_data['Name'].unique():
-            # Skip people with irregular events that ignore scheduling rules (they're already "assigned" for the day)
-            if irregular_assignments and person in irregular_assignments:
-                # Check if this irregular event ignores scheduling rules
-                person_has_rule_ignoring_event = False
-                for event in self.irregular_events:
-                    if (event['person'] == person and 
-                        event['date'] == date.date() and
-                        event.get('ignore_scheduling_rules', True)):  # Default to True for backward compatibility
-                        person_has_rule_ignoring_event = True
-                        break
-                
-                if person_has_rule_ignoring_event:
-                    continue
+            # Don't automatically skip people with irregular events - they can still work regular shifts
+            # We'll check for time conflicts and rule exceptions more carefully below
             
             # Check if person is available on this day
             if person in self.parsed_availability and day_name in self.parsed_availability[person]:
@@ -182,7 +190,7 @@ class TeamScheduler:
                     if shift['Job_Type'] in self.job_capabilities[person] or 'General' in self.job_capabilities[person]:
                         # Check position qualification for Leadership shifts
                         if self._check_position_qualification(person, shift):
-                            # Check for conflicts with irregular events
+                            # Check for conflicts with irregular events (time-based and rule-based)
                             if not self._has_irregular_conflict(person, date, shift):
                                 # Check for conflicts with current assignments
                                 if not self._has_assignment_conflict(person, shift, current_assignments):
@@ -222,8 +230,23 @@ class TeamScheduler:
         for event in self.irregular_events:
             if (event['person'] == person and 
                 event['date'] == date.date()):
-                # Simple conflict check - in real implementation, check time overlap
-                return True
+                
+                # If the event ignores scheduling rules, it's a conflict (person shouldn't get regular shifts)
+                if event.get('ignore_scheduling_rules', True):
+                    return True
+                
+                # If the event follows rules, check for actual time conflicts
+                else:
+                    # Check if shift time overlaps with event time
+                    shift_start = self._parse_time_to_minutes(shift['Start_Time'])
+                    shift_end = self._parse_time_to_minutes(shift['End_Time'])
+                    
+                    event_start = self._time_to_minutes(event['start_time'])
+                    event_end = self._time_to_minutes(event['end_time'])
+                    
+                    # Check for time overlap
+                    if not (shift_end <= event_start or shift_start >= event_end):
+                        return True  # Times overlap
         
         return False
     
@@ -275,6 +298,12 @@ class TeamScheduler:
         """Get current workload for a person (simplified)"""
         # This would typically count current assignments across all days
         # For now, return 0 since we're tracking assignments per day
+        return 0
+    
+    def _time_to_minutes(self, time_obj):
+        """Convert time object to minutes since midnight"""
+        if hasattr(time_obj, 'hour') and hasattr(time_obj, 'minute'):
+            return time_obj.hour * 60 + time_obj.minute
         return 0
     
     def _parse_time_to_minutes(self, time_str):
