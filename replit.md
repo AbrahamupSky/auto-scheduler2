@@ -145,6 +145,13 @@ Preferred communication style: Simple, everyday language.
 - **Fixed critical availability rule enforcement**: Added proper time-based availability checking to prevent shift assignments outside workers' available time windows - resolved issue where Claudia was incorrectly assigned 2:00 PM-8:00 PM shift when her availability ended at 2:00 PM
 - **Added template format support**: Enhanced shifts file processing to support new template format with shift names in first column and days as columns (e.g., "Prep", "BOH - Shift Leader", "FOH General") - automatically detects and processes both formats seamlessly
 
+### July 22, 2025
+- **Added minimum leadership shifts rule**: Implemented new scheduling rule ensuring every leader (Director/Team Leader) gets at least 1 leadership shift per week
+- **Enhanced schedule enforcement**: Added post-processing logic to automatically assign additional leadership shifts to leaders who haven't met the minimum requirement
+- **Fixed rules management compatibility**: Implemented backward compatibility system to handle both old and new rule formats seamlessly during rule management operations
+- **Updated interactive rules interface**: Added the new leadership rule to the Advanced Rules tab in the scheduling rules management interface
+- **Improved rules conversion**: Added automatic format conversion that upgrades old rule structures to new format with enabled/disabled states and descriptions
+
 ### July 17, 2025
 - **Fixed scheduling display issue**: Removed conflicting DataFrame styling that was preventing start times from displaying properly
 - **Improved workload balancing**: Added randomization and assignment tracking to distribute shifts more evenly among team members

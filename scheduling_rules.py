@@ -30,7 +30,8 @@ class SchedulingRules:
             'enforce_availability_strict': {'value': True, 'enabled': True, 'description': 'Strict enforcement of availability times'},
             'allow_back_to_back_shifts': {'value': False, 'enabled': True, 'description': 'Allow consecutive shifts (clopen)'},
             'prefer_full_shifts': {'value': True, 'enabled': True, 'description': 'Prefer assigning full shifts over partial'},
-            'balance_workload': {'value': True, 'enabled': True, 'description': 'Balance shifts evenly among team members'}
+            'balance_workload': {'value': True, 'enabled': True, 'description': 'Balance shifts evenly among team members'},
+            'min_leadership_shifts_per_week': {'value': 1, 'enabled': True, 'description': 'Minimum leadership shifts per leader per week'}
         }
     
     def load_rules_from_file(self, file_content):
@@ -105,7 +106,8 @@ class SchedulingRules:
             'enforce_availability_strict': 'Strict enforcement of availability times',
             'allow_back_to_back_shifts': 'Allow consecutive shifts (clopen)',
             'prefer_full_shifts': 'Prefer assigning full shifts over partial',
-            'balance_workload': 'Balance shifts evenly among team members'
+            'balance_workload': 'Balance shifts evenly among team members',
+            'min_leadership_shifts_per_week': 'Minimum leadership shifts per leader per week'
         }
         return descriptions.get(rule_name, f"Rule: {rule_name}")
     

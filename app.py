@@ -1333,7 +1333,7 @@ def scheduling_rules_page():
     with tab4:
         st.markdown("**Advanced scheduling rules:**")
         advanced_rules = [
-            'min_staffing_per_shift', 'require_weekend_coverage'
+            'min_staffing_per_shift', 'require_weekend_coverage', 'min_leadership_shifts_per_week'
         ]
         
         for rule_name in advanced_rules:
@@ -1460,9 +1460,16 @@ def scheduling_rules_page():
     
     # Display current rules in a nice format
     rules_summary = []
-    for rule_name, rule_value in current_rules.items():
+    current_rules = st.session_state.scheduling_rules.get_current_rules()
+    for rule_name, rule_data in current_rules.items():
         formatted_name = rule_name.replace('_', ' ').title()
-        rules_summary.append({'Rule': formatted_name, 'Value': str(rule_value)})
+        if isinstance(rule_data, dict):
+            value = rule_data.get('value', 'N/A')
+            enabled = rule_data.get('enabled', True)
+            status = "✅" if enabled else "❌"
+            rules_summary.append({'Rule': formatted_name, 'Value': f"{status} {value}"})
+        else:
+            rules_summary.append({'Rule': formatted_name, 'Value': str(rule_data)})
     
     rules_df = pd.DataFrame(rules_summary)
     st.dataframe(rules_df, use_container_width=True)

@@ -90,10 +90,132 @@ class TeamScheduler:
                             schedule.loc[person, start_col] = assignment
                             schedule.loc[person, end_col] = ""  # Clear end column since description is included
             
+            # Enforce minimum leadership shifts per week for leaders
+            if self.scheduling_rules and self.scheduling_rules.is_rule_enabled('min_leadership_shifts_per_week'):
+                schedule = self._enforce_minimum_leadership_shifts(schedule, date_range)
+            
             return schedule
             
         except Exception as e:
             raise Exception(f"Error generating schedule: {str(e)}")
+    
+    def _enforce_minimum_leadership_shifts(self, schedule, date_range):
+        """Ensure each leader gets minimum required leadership shifts per week"""
+        try:
+            min_leadership_shifts = self.scheduling_rules.get_rule_value('min_leadership_shifts_per_week')
+            if not min_leadership_shifts:
+                return schedule
+            
+            # Find all leaders (Directors and Team Leaders)
+            leaders = []
+            for person in schedule.index:
+                position = self.position_qualifications.get(person, '')
+                if position in ['Director', 'Team Leader']:
+                    leaders.append(person)
+            
+            # Count current leadership shifts for each leader
+            for leader in leaders:
+                leadership_count = 0
+                
+                # Count leadership shifts in current schedule
+                for date in date_range:
+                    date_str = date.strftime('%A %m/%d')
+                    start_col = f"{date_str} Start"
+                    
+                    if start_col in schedule.columns and not pd.isna(schedule.loc[leader, start_col]):
+                        assignment = str(schedule.loc[leader, start_col])
+                        # Check if this assignment includes a leadership shift
+                        if 'Leadership' in assignment:
+                            leadership_count += 1
+                
+                # If leader doesn't have enough leadership shifts, try to assign more
+                if leadership_count < min_leadership_shifts:
+                    needed_shifts = min_leadership_shifts - leadership_count
+                    schedule = self._assign_additional_leadership_shifts(schedule, leader, needed_shifts, date_range)
+            
+            return schedule
+            
+        except Exception as e:
+            print(f"Warning: Error enforcing minimum leadership shifts: {e}")
+            return schedule
+    
+    def _assign_additional_leadership_shifts(self, schedule, leader, needed_shifts, date_range):
+        """Try to assign additional leadership shifts to a leader"""
+        try:
+            assigned_count = 0
+            
+            for date in date_range:
+                if assigned_count >= needed_shifts:
+                    break
+                    
+                day_name = date.strftime('%A')
+                date_str = date.strftime('%A %m/%d')
+                start_col = f"{date_str} Start"
+                
+                # Skip if leader already has an assignment this day
+                if (start_col in schedule.columns and 
+                    not pd.isna(schedule.loc[leader, start_col]) and 
+                    str(schedule.loc[leader, start_col]).strip()):
+                    continue
+                
+                # Find available leadership shifts for this day
+                day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
+                leadership_shifts = day_shifts[
+                    (day_shifts['Shift'].str.contains('Leadership', na=False)) |
+                    (day_shifts['Job_Type'].str.contains('Leadership', na=False))
+                ]
+                
+                for _, shift in leadership_shifts.iterrows():
+                    # Check if leader is available for this shift
+                    if self._is_leader_available_for_shift(leader, shift, date, schedule):
+                        # Check if this shift is not already assigned to someone else
+                        if not self._is_shift_already_assigned(shift, date, schedule):
+                            # Assign the shift
+                            shift_description = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
+                            schedule.loc[leader, start_col] = shift_description
+                            assigned_count += 1
+                            break
+            
+            return schedule
+            
+        except Exception as e:
+            print(f"Warning: Error assigning additional leadership shifts: {e}")
+            return schedule
+    
+    def _is_leader_available_for_shift(self, leader, shift, date, schedule):
+        """Check if leader is available for the shift"""
+        try:
+            day_name = date.strftime('%A')
+            
+            # Check availability window
+            if leader in self.parsed_availability and day_name in self.parsed_availability[leader]:
+                availability = self.parsed_availability[leader][day_name]
+                if availability is None:
+                    return False
+                return self._is_available_for_shift_time(leader, shift, availability)
+            
+            return False
+        except:
+            return False
+    
+    def _is_shift_already_assigned(self, shift, date, schedule):
+        """Check if this specific shift is already assigned to someone"""
+        try:
+            date_str = date.strftime('%A %m/%d')
+            start_col = f"{date_str} Start"
+            shift_description = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
+            
+            if start_col in schedule.columns:
+                for person in schedule.index:
+                    assignment = schedule.loc[person, start_col]
+                    if not pd.isna(assignment) and str(assignment).strip():
+                        # Check if this exact shift is already assigned
+                        if shift_description in str(assignment):
+                            return True
+            
+            return False
+        except:
+            return False
     
     def _parse_availability_data(self):
         """Parse availability data into structured format"""
