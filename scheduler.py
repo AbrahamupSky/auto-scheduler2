@@ -148,10 +148,17 @@ class TeamScheduler:
                 date_str = date.strftime('%A %m/%d')
                 day_col = date_str
                 
-                # Skip if leader already has an assignment this day
+                # Skip if leader already has an assignment this day (respecting max shifts per day)
                 current_assignment = schedule.loc[leader, day_col] if day_col in schedule.columns else None
                 if (not pd.isna(current_assignment) and str(current_assignment).strip()):
-                    continue
+                    # Check if this assignment already includes a leadership shift
+                    if 'Leadership' in str(current_assignment):
+                        continue  # Leader already has a leadership shift this day
+                    else:
+                        # Check if max shifts per day allows multiple shifts
+                        max_shifts = self.scheduling_rules.get_rule_value('max_shifts_per_day') if self.scheduling_rules else 1
+                        if max_shifts <= 1:
+                            continue  # Don't assign multiple shifts
                 
                 # Find available leadership shifts for this day
                 day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
@@ -312,8 +319,14 @@ class TeamScheduler:
             shift_assignment = f"{shift_description} ({start_time_ampm}-{end_time_ampm})"
             
             for person in selected_people:
+                # Check if person already has an assignment (respect max shifts per day rule)
                 if person in assignments:
-                    assignments[person] += f"; {shift_assignment}"
+                    # Skip this person if they already have a shift and max_shifts_per_day is 1
+                    max_shifts = self.scheduling_rules.get_rule_value('max_shifts_per_day') if self.scheduling_rules else 1
+                    if max_shifts <= 1:
+                        continue  # Don't assign multiple shifts to same person
+                    else:
+                        assignments[person] += f"; {shift_assignment}"
                 else:
                     assignments[person] = shift_assignment
                 assigned_people.add(person)  # Mark person as assigned

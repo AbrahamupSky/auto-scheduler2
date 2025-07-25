@@ -146,7 +146,10 @@ Preferred communication style: Simple, everyday language.
 - **Added template format support**: Enhanced shifts file processing to support new template format with shift names in first column and days as columns (e.g., "Prep", "BOH - Shift Leader", "FOH General") - automatically detects and processes both formats seamlessly
 
 ### July 25, 2025
-- **Fixed critical minimum leadership shifts rule enforcement**: Resolved time parsing bug where AM/PM format times (like "9:00 AM") were not being parsed correctly, causing the minimum leadership shifts rule to fail - updated `_parse_time_to_minutes` function to handle both 12-hour AM/PM and 24-hour formats
+- **Fixed critical scheduling rule enforcement issues**: Resolved multiple problems causing scheduling rules to fail:
+  - Fixed time parsing bug where AM/PM format times (like "9:00 AM") were not being parsed correctly - updated `_parse_time_to_minutes` function to handle both 12-hour AM/PM and 24-hour formats
+  - Fixed max shifts per day rule violation where multiple shifts were being concatenated to same person - now properly enforces one shift per person per day when rule is set to 1
+  - Enhanced minimum leadership shifts enforcement to respect existing assignments and avoid duplicate assignments
 - **Simplified schedule output format**: Changed from confusing dual columns (Start/End) per day to single column per day format, making schedules more readable and eliminating unused empty columns
 - **Added in-app custom rule creation**: Implemented interface to create new scheduling rules directly in the app without uploading files, including validation and rule management
 - **Enhanced rules interface**: Added dedicated "Custom Rules" tab that appears when custom rules exist, with full control over custom rule values and deletion
