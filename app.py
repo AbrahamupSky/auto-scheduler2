@@ -15,6 +15,10 @@ if 'availability_data' not in st.session_state:
     st.session_state.availability_data = None
 if 'shifts_data' not in st.session_state:
     st.session_state.shifts_data = None
+if 'availability_filename' not in st.session_state:
+    st.session_state.availability_filename = None
+if 'shifts_filename' not in st.session_state:
+    st.session_state.shifts_filename = None
 if 'irregular_events' not in st.session_state:
     st.session_state.irregular_events = []
 if 'generated_schedule' not in st.session_state:
@@ -99,6 +103,9 @@ def main():
                 if availability_df is not None and shifts_df is not None:
                     st.session_state.availability_data = availability_df
                     st.session_state.shifts_data = shifts_df
+                    # Set filenames to indicate data source
+                    st.session_state.availability_filename = f"{selected_team}_availability (from database)"
+                    st.session_state.shifts_filename = f"{selected_team}_shifts (from database)"
                     
                     # Load irregular events
                     events_list = db_manager.load_irregular_events(new_team_id)
@@ -109,6 +116,8 @@ def main():
                     # No data found, reset to empty state
                     st.session_state.availability_data = None
                     st.session_state.shifts_data = None
+                    st.session_state.availability_filename = None
+                    st.session_state.shifts_filename = None
                     st.session_state.irregular_events = []
                     st.sidebar.info(f"📝 No data found for {selected_team}. Upload data to get started.")
             except Exception as e:
@@ -125,6 +134,8 @@ def main():
                     st.session_state.team_name = None
                     st.session_state.availability_data = None
                     st.session_state.shifts_data = None
+                    st.session_state.availability_filename = None
+                    st.session_state.shifts_filename = None
                     st.session_state.irregular_events = []
                     st.rerun()
                 except Exception as e:
@@ -292,8 +303,17 @@ def upload_data_page():
                 processor = DataProcessor()
                 availability_data = processor.process_availability_file(availability_file)
                 st.session_state.availability_data = availability_data
+                st.session_state.availability_filename = availability_file.name  # Store filename
                 
-                st.success("✅ Availability data uploaded successfully!")
+                st.success(f"✅ Availability data uploaded successfully! File: **{availability_file.name}**")
+                
+                # Add expandable section to view full file contents
+                with st.expander(f"📋 View Full File Contents: {availability_file.name}"):
+                    st.dataframe(availability_data)
+                    st.info(f"📊 Total: {len(availability_data)} rows × {len(availability_data.columns)} columns")
+                
+                # Show preview (first few rows)
+                st.markdown("**Preview (first 5 rows):**")
                 st.dataframe(availability_data.head())
                 
                 # Show data info
@@ -379,8 +399,17 @@ def upload_data_page():
                             return
                     
                     st.session_state.shifts_data = shifts_data
+                    st.session_state.shifts_filename = shifts_file.name  # Store filename
                     
-                    st.success("✅ Shift data uploaded successfully!")
+                    st.success(f"✅ Shift data uploaded successfully! File: **{shifts_file.name}**")
+                    
+                    # Add expandable section to view full file contents
+                    with st.expander(f"📋 View Full File Contents: {shifts_file.name}"):
+                        st.dataframe(shifts_data)
+                        st.info(f"📊 Total: {len(shifts_data)} rows × {len(shifts_data.columns)} columns")
+                    
+                    # Show preview (first few rows)
+                    st.markdown("**Preview (first 5 rows):**")
                     st.dataframe(shifts_data.head())
                     
                     # Show data info
@@ -423,22 +452,40 @@ def upload_data_page():
                     st.error("Found problematic text in the file. Please ensure all time cells contain only time ranges (e.g., '9:00 AM - 5:00 PM') or are blank.")
                 st.info("💡 Click 'View Expected Format' above to see the required column structure")
     
-    # Show upload status
+    # Show upload status with filenames
     st.markdown("---")
-    st.subheader("Upload Status")
+    st.subheader("📊 Current Data Status")
     
     col1, col2 = st.columns(2)
     with col1:
+        st.markdown("**Availability Data:**")
         if st.session_state.availability_data is not None:
-            st.success("✅ Availability data loaded")
+            filename = getattr(st.session_state, 'availability_filename', 'Unknown file')
+            rows = len(st.session_state.availability_data)
+            st.success(f"✅ **{filename}**")
+            st.info(f"📊 {rows} people loaded")
+            
+            # Add button to view full data
+            if st.button("👁️ View Full Availability Data", key="view_availability"):
+                with st.expander("Full Availability Data", expanded=True):
+                    st.dataframe(st.session_state.availability_data)
         else:
-            st.warning("⚠️ Availability data not loaded")
+            st.warning("⚠️ No availability data loaded")
     
     with col2:
+        st.markdown("**Shifts Data:**")
         if st.session_state.shifts_data is not None:
-            st.success("✅ Shift data loaded")
-        else:
-            st.warning("⚠️ Shift data not loaded")
+            filename = getattr(st.session_state, 'shifts_filename', 'Unknown file')
+            rows = len(st.session_state.shifts_data)
+            st.success(f"✅ **{filename}**")
+            st.info(f"📊 {rows} shifts loaded")
+            
+            # Add button to view full data
+            if st.button("👁️ View Full Shifts Data", key="view_shifts"):
+                with st.expander("Full Shifts Data", expanded=True):
+                    st.dataframe(st.session_state.shifts_data)
+        else:    
+            st.warning("⚠️ No shifts data loaded")
 
 def irregular_events_page():
     st.header("🎯 Irregular Events (Enhanced)")
