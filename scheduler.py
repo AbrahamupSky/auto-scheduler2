@@ -646,44 +646,60 @@ class TeamScheduler:
         return total_options
     
     def _select_with_constraint_priority(self, available_people, shift, required_people):
-        """Select people giving strong priority to those with the most constrained availability"""
+        """Select people with balanced fairness, giving slight preference to constrained workers"""
         if not available_people or required_people == 0:
             return []
         
         import random
         
-        # Separate people by how constrained their availability is
-        highly_constrained = []  # People who can only work very few shifts
-        moderately_constrained = []  # People with some limitations
-        unconstrained = []  # People with broad availability
+        # Instead of strict priority, use weighted selection that ensures everyone gets chances
+        constrained_people = []
+        flexible_people = []
         
         for person in available_people:
             avg_hours = self._calculate_average_daily_hours(person)
-            
-            # Simple classification: if someone has less than 13 hours per day average, they're highly constrained
-            if avg_hours < 13:
-                highly_constrained.append(person)
-            elif avg_hours < 16:
-                moderately_constrained.append(person)
+            # People with less than 14 hours per day are considered constrained
+            if avg_hours < 14:
+                constrained_people.append(person)
             else:
-                unconstrained.append(person)
+                flexible_people.append(person)
         
-        # Build priority list: highly constrained first, then moderate, then unconstrained
-        priority_list = []
+        # Ensure fair distribution by giving constrained people a modest advantage
+        # but not excluding flexible people entirely
+        selected = []
         
-        # Add highly constrained people first (these are people like AB with 5am-5pm = 12 hours)
-        random.shuffle(highly_constrained)
-        priority_list.extend(highly_constrained)
+        # Randomize both groups
+        random.shuffle(constrained_people)
+        random.shuffle(flexible_people)
         
-        # Add moderately constrained people
-        random.shuffle(moderately_constrained)
-        priority_list.extend(moderately_constrained)
+        # Use interleaved selection: pick from constrained pool more often, but include flexible people
+        all_candidates = []
         
-        # Add unconstrained people last
-        random.shuffle(unconstrained)
-        priority_list.extend(unconstrained)
+        # Create a weighted list: 60% constrained, 40% flexible
+        max_people = max(len(constrained_people), len(flexible_people))
+        for i in range(max_people):
+            # Add constrained person if available (60% weight)
+            if i < len(constrained_people):
+                all_candidates.append(constrained_people[i])
+            # Add flexible person if available, but less frequently (40% weight)  
+            if i < len(flexible_people) and (i * 2) % 3 != 0:  # Skip some flexible people to create 60/40 ratio
+                all_candidates.append(flexible_people[i])
+            # Sometimes add extra flexible people to ensure they're not completely excluded
+            if i < len(flexible_people) and random.random() < 0.3:
+                all_candidates.append(flexible_people[i])
         
-        return priority_list[:required_people]
+        # Final shuffle and select
+        random.shuffle(all_candidates)
+        
+        # Remove duplicates while preserving order
+        seen = set()
+        final_candidates = []
+        for person in all_candidates:
+            if person not in seen:
+                final_candidates.append(person)
+                seen.add(person)
+        
+        return final_candidates[:required_people]
 
     def _get_person_workload(self, person):
         """Get current workload for a person (simplified)"""
