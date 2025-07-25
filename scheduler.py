@@ -149,9 +149,8 @@ class TeamScheduler:
                 day_col = date_str
                 
                 # Skip if leader already has an assignment this day
-                if (day_col in schedule.columns and 
-                    not pd.isna(schedule.loc[leader, day_col]) and 
-                    str(schedule.loc[leader, day_col]).strip()):
+                current_assignment = schedule.loc[leader, day_col] if day_col in schedule.columns else None
+                if (not pd.isna(current_assignment) and str(current_assignment).strip()):
                     continue
                 
                 # Find available leadership shifts for this day
@@ -593,14 +592,41 @@ class TeamScheduler:
     def _parse_time_to_minutes(self, time_str):
         """Convert time string to minutes since midnight"""
         try:
-            if isinstance(time_str, str):
-                if ':' in time_str:
-                    hour, minute = time_str.split(':')
-                    return int(hour) * 60 + int(minute)
+            if not isinstance(time_str, str):
+                return 0
+                
+            time_str = time_str.strip().upper()
+            
+            # Handle AM/PM format (e.g., "9:00 AM", "5:00 PM")
+            if 'AM' in time_str or 'PM' in time_str:
+                is_pm = 'PM' in time_str
+                time_part = time_str.replace('AM', '').replace('PM', '').strip()
+                
+                if ':' in time_part:
+                    hour_str, minute_str = time_part.split(':', 1)
+                    hour = int(hour_str)
+                    minute = int(minute_str)
                 else:
-                    return int(time_str) * 60
-            return 0
-        except:
+                    hour = int(time_part)
+                    minute = 0
+                
+                # Convert to 24-hour format
+                if is_pm and hour != 12:
+                    hour += 12
+                elif not is_pm and hour == 12:
+                    hour = 0
+                    
+                return hour * 60 + minute
+            
+            # Handle 24-hour format (e.g., "09:00", "17:00")
+            elif ':' in time_str:
+                hour, minute = time_str.split(':', 1)
+                return int(hour) * 60 + int(minute)
+            else:
+                # Just hour number
+                return int(time_str) * 60
+                
+        except Exception as e:
             return 0
     
     def validate_schedule(self, schedule):
