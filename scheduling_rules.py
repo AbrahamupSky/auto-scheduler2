@@ -307,6 +307,48 @@ class SchedulingRules:
                 return True
         return False
     
+    def add_custom_rule(self, rule_name, rule_value, rule_description, enabled=True):
+        """Add a new custom rule"""
+        if rule_name in self.rules:
+            return False, "Rule already exists"
+        
+        # Validate rule name (no spaces, only alphanumeric and underscores)
+        if not rule_name.replace('_', '').isalnum():
+            return False, "Rule name can only contain letters, numbers, and underscores"
+        
+        # Add the new rule
+        self.rules[rule_name] = {
+            'value': rule_value,
+            'enabled': enabled,
+            'description': rule_description
+        }
+        
+        return True, "Rule added successfully"
+    
+    def remove_custom_rule(self, rule_name):
+        """Remove a custom rule (only if it's not a default rule)"""
+        default_rules = self._load_default_rules().keys()
+        
+        if rule_name in default_rules:
+            return False, "Cannot remove default rules"
+        
+        if rule_name not in self.rules:
+            return False, "Rule does not exist"
+        
+        del self.rules[rule_name]
+        return True, "Rule removed successfully"
+    
+    def get_custom_rules(self):
+        """Get list of custom (non-default) rules"""
+        default_rules = set(self._load_default_rules().keys())
+        custom_rules = {}
+        
+        for rule_name, rule_data in self.rules.items():
+            if rule_name not in default_rules:
+                custom_rules[rule_name] = rule_data
+        
+        return custom_rules
+    
     def get_rules_summary(self):
         """Get a summary of all rules with their status"""
         summary = {}

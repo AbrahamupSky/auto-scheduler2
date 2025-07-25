@@ -145,6 +145,12 @@ Preferred communication style: Simple, everyday language.
 - **Fixed critical availability rule enforcement**: Added proper time-based availability checking to prevent shift assignments outside workers' available time windows - resolved issue where Claudia was incorrectly assigned 2:00 PM-8:00 PM shift when her availability ended at 2:00 PM
 - **Added template format support**: Enhanced shifts file processing to support new template format with shift names in first column and days as columns (e.g., "Prep", "BOH - Shift Leader", "FOH General") - automatically detects and processes both formats seamlessly
 
+### July 25, 2025
+- **Added in-app custom rule creation**: Implemented interface to create new scheduling rules directly in the app without uploading files, including validation and rule management
+- **Enhanced rules interface**: Added dedicated "Custom Rules" tab that appears when custom rules exist, with full control over custom rule values and deletion
+- **Added rule validation**: Custom rule names must use only letters, numbers, and underscores; prevents duplicate rule names and protects default rules from deletion
+- **Improved rules management**: Custom rules support integer, decimal, and boolean values with appropriate input controls and real-time updates
+
 ### July 22, 2025
 - **Added minimum leadership shifts rule**: Implemented new scheduling rule ensuring every leader (Director/Team Leader) gets at least 1 leadership shift per week
 - **Enhanced schedule enforcement**: Added post-processing logic to automatically assign additional leadership shifts to leaders who haven't met the minimum requirement

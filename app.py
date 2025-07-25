@@ -1159,6 +1159,98 @@ def scheduling_rules_page():
             st.success("Rules reset to defaults!")
             st.rerun()
     
+    # Custom rule creation section
+    st.markdown("---")
+    st.subheader("➕ Add New Custom Rule")
+    
+    with st.expander("Create a new scheduling rule", expanded=False):
+        st.markdown("**Create your own custom scheduling rules:**")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            custom_rule_name = st.text_input(
+                "Rule Name",
+                placeholder="e.g., max_weekend_shifts_per_month",
+                help="Use only letters, numbers, and underscores"
+            )
+            
+            custom_rule_description = st.text_input(
+                "Rule Description",
+                placeholder="e.g., Maximum weekend shifts per person per month"
+            )
+        
+        with col2:
+            custom_rule_type = st.selectbox(
+                "Rule Type",
+                ["Number (integer)", "Number (decimal)", "True/False"]
+            )
+            
+            if custom_rule_type == "Number (integer)":
+                custom_rule_value = st.number_input(
+                    "Rule Value",
+                    min_value=0,
+                    max_value=100,
+                    value=1,
+                    step=1
+                )
+            elif custom_rule_type == "Number (decimal)":
+                custom_rule_value = st.number_input(
+                    "Rule Value",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=1.0,
+                    step=0.1
+                )
+            else:  # True/False
+                custom_rule_value = st.selectbox(
+                    "Rule Value",
+                    [True, False]
+                )
+        
+        custom_rule_enabled = st.checkbox("Enable rule immediately", value=True)
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            if st.button("➕ Add Custom Rule", type="primary"):
+                if custom_rule_name and custom_rule_description:
+                    success, message = st.session_state.scheduling_rules.add_custom_rule(
+                        custom_rule_name,
+                        custom_rule_value,
+                        custom_rule_description,
+                        custom_rule_enabled
+                    )
+                    
+                    if success:
+                        st.success(f"✅ {message}")
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {message}")
+                else:
+                    st.error("❌ Please provide both rule name and description")
+        
+        with col2:
+            # Show custom rules management
+            try:
+                custom_rules = st.session_state.scheduling_rules.get_custom_rules()
+            except AttributeError:
+                # If the method doesn't exist, reinitialize the rules
+                st.session_state.scheduling_rules = SchedulingRules(st.session_state.scheduling_rules.rules)
+                st.session_state.scheduling_rules._convert_old_rules_format()
+                custom_rules = st.session_state.scheduling_rules.get_custom_rules()
+            
+            if custom_rules:
+                st.markdown("**Current Custom Rules:**")
+                for rule_name in custom_rules.keys():
+                    if st.button(f"🗑️ Remove {rule_name}", key=f"remove_{rule_name}"):
+                        success, message = st.session_state.scheduling_rules.remove_custom_rule(rule_name)
+                        if success:
+                            st.success(f"✅ {message}")
+                            st.rerun()
+                        else:
+                            st.error(f"❌ {message}")
+    
     # Rules management interface
     st.markdown("---")
     st.subheader("⚙️ Individual Rule Controls")
@@ -1166,7 +1258,20 @@ def scheduling_rules_page():
     rules_summary = st.session_state.scheduling_rules.get_rules_summary()
     
     # Create tabs for different rule categories
-    tab1, tab2, tab3, tab4 = st.tabs(["📅 Daily Limits", "⏰ Time Rules", "📊 Workload Rules", "🔧 Advanced Rules"])
+    try:
+        custom_rules_for_tab = st.session_state.scheduling_rules.get_custom_rules()
+    except AttributeError:
+        # If the method doesn't exist, reinitialize the rules
+        st.session_state.scheduling_rules = SchedulingRules(st.session_state.scheduling_rules.rules)
+        st.session_state.scheduling_rules._convert_old_rules_format()
+        custom_rules_for_tab = st.session_state.scheduling_rules.get_custom_rules()
+    
+    tab_names = ["📅 Daily Limits", "⏰ Time Rules", "📊 Workload Rules", "🔧 Advanced Rules"]
+    if custom_rules_for_tab:
+        tab_names.append("🎯 Custom Rules")
+        tab1, tab2, tab3, tab4, tab5 = st.tabs(tab_names)
+    else:
+        tab1, tab2, tab3, tab4 = st.tabs(tab_names)
     
     with tab1:
         st.markdown("**Daily scheduling limits:**")
@@ -1379,6 +1484,73 @@ def scheduling_rules_page():
                         st.success("✅ Active")
                     else:
                         st.error("🔴 Disabled")
+                
+                st.markdown("---")
+    
+    # Custom rules tab (if custom rules exist)
+    if custom_rules_for_tab:
+        with tab5:
+            st.markdown("**Your custom scheduling rules:**")
+            
+            for rule_name, rule_data in custom_rules_for_tab.items():
+                col1, col2, col3 = st.columns([1, 2, 1])
+                
+                with col1:
+                    enabled = st.checkbox(
+                        "On",
+                        value=rule_data['enabled'],
+                        key=f"toggle_{rule_name}"
+                    )
+                    if enabled != rule_data['enabled']:
+                        st.session_state.scheduling_rules.toggle_rule(rule_name, enabled)
+                
+                with col2:
+                    st.markdown(f"**{rule_data['description']}**")
+                    if enabled:
+                        if isinstance(rule_data['value'], bool):
+                            new_value = st.selectbox(
+                                "Value",
+                                [True, False],
+                                index=0 if rule_data['value'] else 1,
+                                key=f"value_{rule_name}"
+                            )
+                        elif isinstance(rule_data['value'], float):
+                            new_value = st.number_input(
+                                "Value",
+                                value=float(rule_data['value']),
+                                min_value=0.0,
+                                max_value=100.0,
+                                step=0.1,
+                                key=f"value_{rule_name}"
+                            )
+                        else:
+                            new_value = st.number_input(
+                                "Value",
+                                value=int(rule_data['value']),
+                                min_value=0,
+                                max_value=100,
+                                key=f"value_{rule_name}"
+                            )
+                        
+                        if new_value != rule_data['value']:
+                            st.session_state.scheduling_rules.update_rule_value(rule_name, new_value)
+                    else:
+                        st.markdown(f"*Current value: {rule_data['value']} (disabled)*")
+                
+                with col3:
+                    if enabled:
+                        st.success("✅ Active")
+                    else:
+                        st.error("🔴 Disabled")
+                    
+                    # Add remove button for custom rules
+                    if st.button(f"🗑️", key=f"remove_tab_{rule_name}", help=f"Remove {rule_name}"):
+                        success, message = st.session_state.scheduling_rules.remove_custom_rule(rule_name)
+                        if success:
+                            st.success(f"✅ {message}")
+                            st.rerun()
+                        else:
+                            st.error(f"❌ {message}")
                 
                 st.markdown("---")
     
