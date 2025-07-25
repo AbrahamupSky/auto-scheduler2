@@ -1131,33 +1131,82 @@ def saved_schedules_page():
 
 def scheduling_rules_page():
     st.header("📏 Scheduling Rules Management")
-    st.markdown("Turn scheduling rules on and off, or adjust their values without uploading new files.")
+    st.markdown("Manage your scheduling rules through bulk uploads or individual rule creation.")
     
-    # Quick actions section
-    st.subheader("🎛️ Quick Actions")
-    col1, col2, col3 = st.columns(3)
+    # Choose management approach
+    st.subheader("🚀 Choose Your Approach")
     
-    with col1:
-        if st.button("🔴 Turn Off All Rules", key="disable_all"):
-            rules_summary = st.session_state.scheduling_rules.get_rules_summary()
-            for rule_name in rules_summary.keys():
-                st.session_state.scheduling_rules.toggle_rule(rule_name, False)
-            st.success("All rules turned off!")
-            st.rerun()
+    approach_tab1, approach_tab2 = st.tabs(["📄 Bulk Rule Management", "🔧 Individual Rule Management"])
     
-    with col2:
-        if st.button("🟢 Turn On All Rules", key="enable_all"):
-            rules_summary = st.session_state.scheduling_rules.get_rules_summary()
-            for rule_name in rules_summary.keys():
-                st.session_state.scheduling_rules.toggle_rule(rule_name, True)
-            st.success("All rules turned on!")
-            st.rerun()
+    with approach_tab1:
+        st.markdown("### Upload Complete Rule Set")
+        st.info("💡 **Best for:** Setting up initial rules or replacing all rules at once with a predefined set.")
+        
+        # File upload section
+        uploaded_file = st.file_uploader(
+            "Upload a CSV file with your complete rule set",
+            type=['csv', 'xlsx'],
+            key="rules_upload",
+            help="Upload a file containing all the rules you want to use. This will replace your current rules."
+        )
+        
+        if uploaded_file is not None:
+            try:
+                if uploaded_file.name.endswith('.csv'):
+                    rules_df = pd.read_csv(uploaded_file)
+                else:
+                    rules_df = pd.read_excel(uploaded_file)
+                
+                st.session_state.scheduling_rules.load_rules_from_file(rules_df)
+                st.success("✅ Rules loaded successfully!")
+                st.rerun()
+                
+            except Exception as e:
+                st.error(f"❌ Error loading rules: {str(e)}")
+        
+        # Template download
+        st.markdown("#### Download Rule Template")
+        template_data = st.session_state.scheduling_rules.get_rules_template()
+        template_df = pd.DataFrame(template_data)
+        
+        csv_data = template_df.to_csv(index=False)
+        st.download_button(
+            label="📥 Download Rules Template",
+            data=csv_data,
+            file_name="scheduling_rules_template.csv",
+            mime="text/csv",
+            help="Download a template with all current rules to modify and re-upload"
+        )
+        
+        # Quick actions for bulk operations
+        st.markdown("#### Bulk Actions")
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            if st.button("🔴 Turn Off All Rules", key="disable_all"):
+                rules_summary = st.session_state.scheduling_rules.get_rules_summary()
+                for rule_name in rules_summary.keys():
+                    st.session_state.scheduling_rules.toggle_rule(rule_name, False)
+                st.success("All rules turned off!")
+                st.rerun()
+        
+        with col2:
+            if st.button("🟢 Turn On All Rules", key="enable_all"):
+                rules_summary = st.session_state.scheduling_rules.get_rules_summary()
+                for rule_name in rules_summary.keys():
+                    st.session_state.scheduling_rules.toggle_rule(rule_name, True)
+                st.success("All rules turned on!")
+                st.rerun()
+        
+        with col3:
+            if st.button("🔄 Reset to Defaults", key="reset_defaults"):
+                st.session_state.scheduling_rules = SchedulingRules()
+                st.success("Rules reset to defaults!")
+                st.rerun()
     
-    with col3:
-        if st.button("🔄 Reset to Defaults", key="reset_defaults"):
-            st.session_state.scheduling_rules = SchedulingRules()
-            st.success("Rules reset to defaults!")
-            st.rerun()
+    with approach_tab2:
+        st.markdown("### Create and Manage Individual Rules")
+        st.info("💡 **Best for:** Adding specific custom rules or fine-tuning individual rule settings.")
     
     # Custom rule creation section
     st.markdown("---")
