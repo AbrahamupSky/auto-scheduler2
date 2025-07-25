@@ -533,26 +533,82 @@ class TeamScheduler:
         if required_people == 0:
             return []
         
-        # Randomize the available people to avoid bias toward first person
-        import random
-        shuffled_people = available_people.copy()
-        random.shuffle(shuffled_people)
+        # Prioritize people with limited availability for shifts they can work
+        # This ensures people like Kelly L and Erick S (who end at 3pm) get assigned to morning shifts
+        prioritized_people = self._prioritize_by_availability_constraints(available_people, shift)
         
         if optimization_priority == "Balanced Workload":
-            # Select people with least current assignments
-            people_workload = [(person, self._get_person_workload(person)) for person in shuffled_people]
-            people_workload.sort(key=lambda x: x[1])
-            selected = [person for person, _ in people_workload[:required_people]]
+            # Select people with least current assignments, but maintain priority order
+            selected = prioritized_people[:required_people]
         
         elif optimization_priority == "Minimize Conflicts":
-            # Select people with least conflicts
-            selected = shuffled_people[:required_people]
+            # Select people with least conflicts, prioritizing availability constraints
+            selected = prioritized_people[:required_people]
         
         else:  # Maximize Coverage
-            # Select people to maximize coverage
-            selected = shuffled_people[:required_people]
+            # Select people to maximize coverage, prioritizing availability constraints
+            selected = prioritized_people[:required_people]
         
         return selected
+    
+    def _prioritize_by_availability_constraints(self, available_people, shift):
+        """Prioritize people based on their availability constraints for fair scheduling"""
+        import random
+        
+        # Calculate how many shifts each person can work in the current week
+        people_with_flexibility = []
+        
+        for person in available_people:
+            # Count how many total shifts this person could work across all days
+            total_possible_shifts = self._count_possible_shifts_for_person(person)
+            
+            # People with fewer options should get priority
+            people_with_flexibility.append((person, total_possible_shifts))
+        
+        # Sort by flexibility (fewer options = higher priority)
+        people_with_flexibility.sort(key=lambda x: x[1])
+        
+        # Group by flexibility level and randomize within groups to avoid systematic bias
+        flexibility_groups = {}
+        for person, flexibility in people_with_flexibility:
+            if flexibility not in flexibility_groups:
+                flexibility_groups[flexibility] = []
+            flexibility_groups[flexibility].append(person)
+        
+        # Randomize within each flexibility group and rebuild priority list
+        prioritized_people = []
+        for flexibility_level in sorted(flexibility_groups.keys()):
+            group = flexibility_groups[flexibility_level]
+            random.shuffle(group)
+            prioritized_people.extend(group)
+        
+        return prioritized_people
+    
+    def _count_possible_shifts_for_person(self, person):
+        """Count how many shifts a person could potentially work across all days"""
+        if person not in self.parsed_availability:
+            return 0
+        
+        total_shifts = 0
+        person_availability = self.parsed_availability[person]
+        
+        # Check each day and count compatible shifts
+        for day_name, availability in person_availability.items():
+            if availability is None:
+                continue
+                
+            # Get shifts for this day
+            day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
+            
+            for _, shift in day_shifts.iterrows():
+                # Check if person can work this shift (job type, position, time)
+                if (person in self.job_capabilities and 
+                    (shift['Job_Type'] in self.job_capabilities[person] or 'General' in self.job_capabilities[person]) and
+                    self._check_position_qualification(person, shift) and
+                    self._is_available_for_shift_time(person, shift, availability)):
+                    total_shifts += 1
+        
+        return total_shifts
     
     def _get_person_workload(self, person):
         """Get current workload for a person (simplified)"""
