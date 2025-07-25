@@ -401,7 +401,7 @@ class TeamScheduler:
         return available_people
     
     def _is_available_for_shift_time(self, person, shift, availability):
-        """Check if person can work this shift based on their availability window"""
+        """Check if person's availability window covers the entire shift time"""
         if availability is None:
             return False
         
@@ -413,15 +413,8 @@ class TeamScheduler:
         avail_start = self._parse_time_to_minutes(availability['start'])
         avail_end = self._parse_time_to_minutes(availability['end'])
         
-        # More flexible approach: shift must start within availability window
-        # and not extend more than 2 hours past availability end (reasonable overtime)
-        shift_starts_on_time = shift_start >= avail_start
-        shift_doesnt_start_too_late = shift_start <= avail_end
-        
-        # Allow shifts that extend up to 2 hours past availability end (120 minutes)
-        reasonable_overtime = shift_end <= (avail_end + 120)
-        
-        return shift_starts_on_time and shift_doesnt_start_too_late and reasonable_overtime
+        # Check if entire shift falls within availability window
+        return shift_start >= avail_start and shift_end <= avail_end
     
     def _check_position_qualification(self, person, shift):
         """Check if person has the required position qualification for the shift"""
@@ -544,14 +537,12 @@ class TeamScheduler:
         import random
         
         if optimization_priority == "Balanced Workload":
-            # Apply gentle priority for people with limited availability, but include randomization
-            prioritized_people = self._gentle_availability_priority(available_people, shift)
-            selected = prioritized_people[:required_people]
+            # Prioritize people with very constrained availability
+            selected = self._select_with_constraint_priority(available_people, shift, required_people)
         
         elif optimization_priority == "Minimize Conflicts":
-            # Simple random selection with gentle priority
-            prioritized_people = self._gentle_availability_priority(available_people, shift)
-            selected = prioritized_people[:required_people]
+            # Prioritize people with very constrained availability
+            selected = self._select_with_constraint_priority(available_people, shift, required_people)
         
         else:  # Maximize Coverage
             # Simple random selection to ensure fair distribution
@@ -565,33 +556,41 @@ class TeamScheduler:
         """Apply gentle priority based on availability constraints without being too aggressive"""
         import random
         
-        # Simple approach: separate people into two groups based on their total availability hours
-        # Group 1: People with limited availability (less flexible)
-        # Group 2: People with broad availability (more flexible)
-        
-        limited_availability = []
-        broad_availability = []
+        # Classify people by availability flexibility for this specific shift
+        very_limited = []  # Can only work this shift or very few shifts
+        limited = []       # Has some constraints but multiple options
+        flexible = []      # Broad availability
         
         for person in available_people:
-            # Count total hours available per day on average
-            total_hours = self._calculate_average_daily_hours(person)
+            # Calculate how constrained this person is
+            avg_hours = self._calculate_average_daily_hours(person)
+            shift_options = self._count_shift_options_for_person(person)
             
-            # If someone has less than 12 hours average availability, consider them "limited"
-            if total_hours < 12:
-                limited_availability.append(person)
+            # Very limited: less than 13 hours AND fewer than 8 possible shifts
+            if avg_hours < 13 and shift_options < 8:
+                very_limited.append(person)
+            # Limited: less than 15 hours OR fewer than 12 possible shifts
+            elif avg_hours < 15 or shift_options < 12:
+                limited.append(person)
             else:
-                broad_availability.append(person)
+                flexible.append(person)
         
-        # Randomize both groups
-        random.shuffle(limited_availability)
-        random.shuffle(broad_availability)
+        # Randomize within each group
+        random.shuffle(very_limited)
+        random.shuffle(limited)
+        random.shuffle(flexible)
         
-        # Give gentle priority to limited availability, but include everyone
-        # 70% chance to pick from limited first, 30% chance to pick from broad first
-        if limited_availability and random.random() < 0.7:
-            return limited_availability + broad_availability
+        # Strong priority for very limited, then limited, then flexible
+        # 80% chance very limited goes first, 90% chance limited beats flexible
+        if very_limited and random.random() < 0.8:
+            if limited and random.random() < 0.9:
+                return very_limited + limited + flexible
+            else:
+                return very_limited + flexible + limited
+        elif limited and random.random() < 0.7:
+            return limited + very_limited + flexible
         else:
-            return broad_availability + limited_availability
+            return flexible + very_limited + limited
     
     def _calculate_average_daily_hours(self, person):
         """Calculate average daily availability hours for a person"""
@@ -620,8 +619,72 @@ class TeamScheduler:
         
         return total_hours / days_with_availability
     
-
+    def _count_shift_options_for_person(self, person):
+        """Count how many total shifts this person could theoretically work"""
+        if person not in self.parsed_availability:
+            return 0
+        
+        total_options = 0
+        person_availability = self.parsed_availability[person]
+        
+        # Check each day's shifts
+        for day_name, availability in person_availability.items():
+            if availability is None:
+                continue
+                
+            # Get shifts for this day
+            day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
+            
+            for _, shift in day_shifts.iterrows():
+                # Check all criteria: job, position, time
+                if (person in self.job_capabilities and 
+                    (shift['Job_Type'] in self.job_capabilities[person] or 'General' in self.job_capabilities[person]) and
+                    self._check_position_qualification(person, shift) and
+                    self._is_available_for_shift_time(person, shift, availability)):
+                    total_options += 1
+        
+        return total_options
     
+    def _select_with_constraint_priority(self, available_people, shift, required_people):
+        """Select people giving strong priority to those with the most constrained availability"""
+        if not available_people or required_people == 0:
+            return []
+        
+        import random
+        
+        # Separate people by how constrained their availability is
+        highly_constrained = []  # People who can only work very few shifts
+        moderately_constrained = []  # People with some limitations
+        unconstrained = []  # People with broad availability
+        
+        for person in available_people:
+            avg_hours = self._calculate_average_daily_hours(person)
+            
+            # Simple classification: if someone has less than 13 hours per day average, they're highly constrained
+            if avg_hours < 13:
+                highly_constrained.append(person)
+            elif avg_hours < 16:
+                moderately_constrained.append(person)
+            else:
+                unconstrained.append(person)
+        
+        # Build priority list: highly constrained first, then moderate, then unconstrained
+        priority_list = []
+        
+        # Add highly constrained people first (these are people like AB with 5am-5pm = 12 hours)
+        random.shuffle(highly_constrained)
+        priority_list.extend(highly_constrained)
+        
+        # Add moderately constrained people
+        random.shuffle(moderately_constrained)
+        priority_list.extend(moderately_constrained)
+        
+        # Add unconstrained people last
+        random.shuffle(unconstrained)
+        priority_list.extend(unconstrained)
+        
+        return priority_list[:required_people]
+
     def _get_person_workload(self, person):
         """Get current workload for a person (simplified)"""
         # This would typically count current assignments across all days
