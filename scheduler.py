@@ -271,12 +271,10 @@ class TeamScheduler:
                 irregular_assignments
             )
             
-            # Remove people who already have assignments to spread workload
-            if optimization_priority == "Balanced Workload":
-                # Prefer people who haven't been assigned yet
-                unassigned_people = [p for p in available_people if p not in assigned_people]
-                if unassigned_people:
-                    available_people = unassigned_people
+            # Always prioritize people who haven't been assigned yet to ensure fair distribution
+            unassigned_people = [p for p in available_people if p not in assigned_people]
+            if unassigned_people:
+                available_people = unassigned_people
             
             # For prep shifts, prioritize prep-only workers and prevent multiple prep shifts to others
             if job_type == 'Prep':
@@ -646,13 +644,13 @@ class TeamScheduler:
         return total_options
     
     def _select_with_constraint_priority(self, available_people, shift, required_people):
-        """Select people with balanced fairness, giving slight preference to constrained workers"""
+        """Select people ensuring fair distribution with slight preference for constrained workers"""
         if not available_people or required_people == 0:
             return []
         
         import random
         
-        # Instead of strict priority, use weighted selection that ensures everyone gets chances
+        # Simple approach: separate by constraint level and give constrained workers slight preference
         constrained_people = []
         flexible_people = []
         
@@ -664,42 +662,17 @@ class TeamScheduler:
             else:
                 flexible_people.append(person)
         
-        # Ensure fair distribution by giving constrained people a modest advantage
-        # but not excluding flexible people entirely
-        selected = []
-        
         # Randomize both groups
         random.shuffle(constrained_people)
         random.shuffle(flexible_people)
         
-        # Use interleaved selection: pick from constrained pool more often, but include flexible people
-        all_candidates = []
-        
-        # Create a weighted list: 60% constrained, 40% flexible
-        max_people = max(len(constrained_people), len(flexible_people))
-        for i in range(max_people):
-            # Add constrained person if available (60% weight)
-            if i < len(constrained_people):
-                all_candidates.append(constrained_people[i])
-            # Add flexible person if available, but less frequently (40% weight)  
-            if i < len(flexible_people) and (i * 2) % 3 != 0:  # Skip some flexible people to create 60/40 ratio
-                all_candidates.append(flexible_people[i])
-            # Sometimes add extra flexible people to ensure they're not completely excluded
-            if i < len(flexible_people) and random.random() < 0.3:
-                all_candidates.append(flexible_people[i])
-        
-        # Final shuffle and select
-        random.shuffle(all_candidates)
-        
-        # Remove duplicates while preserving order
-        seen = set()
-        final_candidates = []
-        for person in all_candidates:
-            if person not in seen:
-                final_candidates.append(person)
-                seen.add(person)
-        
-        return final_candidates[:required_people]
+        # Give constrained people slight preference: 65% chance to pick constrained first
+        if constrained_people and random.random() < 0.65:
+            # Constrained person gets preference, but include flexible people too
+            return constrained_people + flexible_people
+        else:
+            # Sometimes flexible people go first to ensure fairness
+            return flexible_people + constrained_people
 
     def _get_person_workload(self, person):
         """Get current workload for a person (simplified)"""
