@@ -401,7 +401,7 @@ class TeamScheduler:
         return available_people
     
     def _is_available_for_shift_time(self, person, shift, availability):
-        """Check if person's availability window covers the entire shift time"""
+        """Check if person can work this shift based on their availability window"""
         if availability is None:
             return False
         
@@ -413,8 +413,15 @@ class TeamScheduler:
         avail_start = self._parse_time_to_minutes(availability['start'])
         avail_end = self._parse_time_to_minutes(availability['end'])
         
-        # Check if entire shift falls within availability window
-        return shift_start >= avail_start and shift_end <= avail_end
+        # More flexible approach: shift must start within availability window
+        # and not extend more than 2 hours past availability end (reasonable overtime)
+        shift_starts_on_time = shift_start >= avail_start
+        shift_doesnt_start_too_late = shift_start <= avail_end
+        
+        # Allow shifts that extend up to 2 hours past availability end (120 minutes)
+        reasonable_overtime = shift_end <= (avail_end + 120)
+        
+        return shift_starts_on_time and shift_doesnt_start_too_late and reasonable_overtime
     
     def _check_position_qualification(self, person, shift):
         """Check if person has the required position qualification for the shift"""
