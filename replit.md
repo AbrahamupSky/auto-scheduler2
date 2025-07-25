@@ -155,7 +155,7 @@ Preferred communication style: Simple, everyday language.
 - **Enhanced rules interface**: Added dedicated "Custom Rules" tab that appears when custom rules exist, with full control over custom rule values and deletion
 - **Added rule validation**: Custom rule names must use only letters, numbers, and underscores; prevents duplicate rule names and protects default rules from deletion
 - **Improved rules management**: Custom rules support integer, decimal, and boolean values with appropriate input controls and real-time updates
-- **Fixed missing shift assignments**: Resolved issue where people with limited availability (like ending at 3pm) weren't getting shifts by implementing smart priority scheduling that gives preference to workers with fewer available shift options
+- **Fixed missing shift assignments**: Resolved issue where people with limited availability (like ending at 3pm) weren't getting shifts by implementing balanced scheduling algorithm that gives gentle priority to workers with constrained availability while ensuring fair distribution for everyone
 - **Enhanced file information display**: Upload data page now shows actual filenames, file contents viewer, and detailed data status instead of generic "data loaded" messages
 
 ### July 22, 2025
