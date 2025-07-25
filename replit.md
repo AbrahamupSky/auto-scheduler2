@@ -146,6 +146,9 @@ Preferred communication style: Simple, everyday language.
 - **Added template format support**: Enhanced shifts file processing to support new template format with shift names in first column and days as columns (e.g., "Prep", "BOH - Shift Leader", "FOH General") - automatically detects and processes both formats seamlessly
 
 ### July 25, 2025
+- **Fixed database persistence issue**: Changed from manual "Save to Database" button to automatic saving when both availability and shifts files are uploaded, ensuring data persists between sessions without user having to remember to click save
+- **Enhanced upload feedback**: Added clear database status section showing users when their data is successfully saved and will persist between app reloads
+- **Improved user experience**: Users now get immediate confirmation that their data is stored permanently instead of wondering why data disappears on refresh
 - **Fixed critical scheduling rule enforcement issues**: Resolved multiple problems causing scheduling rules to fail:
   - Fixed time parsing bug where AM/PM format times (like "9:00 AM") were not being parsed correctly - updated `_parse_time_to_minutes` function to handle both 12-hour AM/PM and 24-hour formats
   - Fixed max shifts per day rule violation where multiple shifts were being concatenated to same person - now properly enforces one shift per person per day when rule is set to 1

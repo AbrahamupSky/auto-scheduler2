@@ -319,20 +319,21 @@ def upload_data_page():
                 # Show data info
                 st.info(f"📊 Data contains {len(availability_data)} rows and {len(availability_data.columns)} columns")
                 
-                # Save to database if team name is provided
+                # Auto-save to database if both files are loaded and team is selected
                 if st.session_state.team_name and st.session_state.shifts_data is not None:
-                    if st.button("💾 Save Team Data to Database"):
-                        try:
-                            team_id = db_manager.save_team_data(
-                                st.session_state.team_name,
-                                st.session_state.availability_data,
-                                st.session_state.shifts_data
-                            )
-                            st.session_state.current_team_id = team_id
-                            st.success("✅ Team data saved to database!")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"❌ Error saving to database: {str(e)}")
+                    try:
+                        st.info("🔄 Automatically saving team data to database...")
+                        team_id = db_manager.save_team_data(
+                            st.session_state.team_name,
+                            st.session_state.availability_data,
+                            st.session_state.shifts_data
+                        )
+                        st.session_state.current_team_id = team_id
+                        st.success("✅ Team data automatically saved to database!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"❌ Error saving to database: {str(e)}")
+                        st.warning("💡 Try creating a new team or check your data format")
                 
             except Exception as e:
                 st.error(f"❌ Error processing availability file: {str(e)}")
@@ -415,32 +416,31 @@ def upload_data_page():
                     # Show data info
                     st.info(f"📊 Data contains {len(shifts_data)} rows and {len(shifts_data.columns)} columns")
                     
-                    # Save to database if team name is provided
+                    # Auto-save to database if both files are loaded and team is selected
                     if st.session_state.team_name and st.session_state.availability_data is not None:
-                        if st.button("💾 Save Team Data to Database", key="save_shifts"):
-                            try:
-                                # Additional validation before database save
-                                st.info("🔄 Validating data before save...")
-                                
-                                # Clean any potential problematic values
-                                cleaned_shifts = shifts_data.copy()
-                                for col in ['Shift', 'Job_Type', 'Day']:
-                                    cleaned_shifts[col] = cleaned_shifts[col].astype(str).str.strip()
-                                
-                                team_id = db_manager.save_team_data(
-                                    st.session_state.team_name,
-                                    st.session_state.availability_data,
-                                    cleaned_shifts
-                                )
-                                st.session_state.current_team_id = team_id
-                                st.success("✅ Team data saved to database!")
-                                st.rerun()
-                            except Exception as e:
-                                st.error(f"❌ Error saving to database: {str(e)}")
-                                st.error(f"Debug info: Error type: {type(e).__name__}")
-                                # Show more detailed error information
-                                if "invalid literal for int()" in str(e):
-                                    st.error("This looks like a data type conversion error. Please check that all time values are in the correct format (HH:MM).")
+                        try:
+                            st.info("🔄 Automatically saving team data to database...")
+                            
+                            # Clean any potential problematic values
+                            cleaned_shifts = shifts_data.copy()
+                            for col in ['Shift', 'Job_Type', 'Day']:
+                                cleaned_shifts[col] = cleaned_shifts[col].astype(str).str.strip()
+                            
+                            team_id = db_manager.save_team_data(
+                                st.session_state.team_name,
+                                st.session_state.availability_data,
+                                cleaned_shifts
+                            )
+                            st.session_state.current_team_id = team_id
+                            st.success("✅ Team data automatically saved to database!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"❌ Error saving to database: {str(e)}")
+                            st.error(f"Debug info: Error type: {type(e).__name__}")
+                            st.warning("💡 Try creating a new team or check your data format")
+                            # Show more detailed error information
+                            if "invalid literal for int()" in str(e):
+                                st.error("This looks like a data type conversion error. Please check that all time values are in the correct format (HH:MM).")
                 else:
                     st.error("❌ No valid shifts data was processed from the file")
                 
@@ -486,6 +486,19 @@ def upload_data_page():
                     st.dataframe(st.session_state.shifts_data)
         else:    
             st.warning("⚠️ No shifts data loaded")
+    
+    # Show database persistence status
+    st.markdown("---")
+    st.subheader("💾 Database Status")
+    
+    if st.session_state.current_team_id and st.session_state.team_name:
+        if st.session_state.availability_data is not None and st.session_state.shifts_data is not None:
+            st.success(f"✅ **All data is saved to database for team: {st.session_state.team_name}**")
+            st.info("🔄 Data will automatically persist between sessions and app reloads")
+        else:
+            st.warning("⚠️ Upload both availability and shifts files to save to database")
+    else:
+        st.info("📝 Select or create a team to enable database persistence")
 
 def irregular_events_page():
     st.header("🎯 Irregular Events (Enhanced)")
