@@ -27,11 +27,11 @@ class TeamScheduler:
             # Generate date range
             date_range = pd.date_range(start=start_date, end=end_date, freq='D')
             
-            # Create column names with start and end times for each day
+            # Create column names for each day
             columns = []
             for date in date_range:
                 day_name = date.strftime('%A %m/%d')
-                columns.extend([f"{day_name} Start", f"{day_name} End"])
+                columns.append(day_name)
             
             # Get all people (from availability data + irregular events)
             all_people = set(self.availability_data['Name'].unique())
@@ -50,8 +50,7 @@ class TeamScheduler:
             for date in date_range:
                 day_name = date.strftime('%A')
                 date_str = date.strftime('%A %m/%d')
-                start_col = f"{date_str} Start"
-                end_col = f"{date_str} End"
+                day_col = date_str
                 
                 # First, add irregular events for this day (these ignore normal rules)
                 irregular_assignments = self._get_irregular_events_for_day(date)
@@ -59,8 +58,7 @@ class TeamScheduler:
                     # Use descriptive event name with time
                     event_display = f"{event_info['event_name']} ({event_info['start_time']}-{event_info['end_time']})"
                     if person in schedule.index:
-                        schedule.loc[person, start_col] = event_display
-                        schedule.loc[person, end_col] = ""  # Clear end column for events
+                        schedule.loc[person, day_col] = event_display
                 
                 # Get shifts for this day
                 day_shifts = self.shifts_data[self.shifts_data['Day'] == day_name]
@@ -79,16 +77,14 @@ class TeamScheduler:
                     if assignment:
                         # If person has an irregular event, add regular shift to the same cell
                         if person in irregular_assignments:
-                            # Combine event and shift in start column
+                            # Combine event and shift in same column
                             event_info = irregular_assignments[person]
                             event_display = f"{event_info['event_name']} ({event_info['start_time']}-{event_info['end_time']})"
                             combined_display = f"{event_display}; {assignment}"
-                            schedule.loc[person, start_col] = combined_display
-                            schedule.loc[person, end_col] = ""  # Clear end column
+                            schedule.loc[person, day_col] = combined_display
                         else:
                             # Just show the regular shift assignment
-                            schedule.loc[person, start_col] = assignment
-                            schedule.loc[person, end_col] = ""  # Clear end column since description is included
+                            schedule.loc[person, day_col] = assignment
             
             # Enforce minimum leadership shifts per week for leaders
             if self.scheduling_rules and self.scheduling_rules.is_rule_enabled('min_leadership_shifts_per_week'):
@@ -120,10 +116,10 @@ class TeamScheduler:
                 # Count leadership shifts in current schedule
                 for date in date_range:
                     date_str = date.strftime('%A %m/%d')
-                    start_col = f"{date_str} Start"
+                    day_col = date_str
                     
-                    if start_col in schedule.columns and not pd.isna(schedule.loc[leader, start_col]):
-                        assignment = str(schedule.loc[leader, start_col])
+                    if day_col in schedule.columns and not pd.isna(schedule.loc[leader, day_col]):
+                        assignment = str(schedule.loc[leader, day_col])
                         # Check if this assignment includes a leadership shift
                         if 'Leadership' in assignment:
                             leadership_count += 1
@@ -150,12 +146,12 @@ class TeamScheduler:
                     
                 day_name = date.strftime('%A')
                 date_str = date.strftime('%A %m/%d')
-                start_col = f"{date_str} Start"
+                day_col = date_str
                 
                 # Skip if leader already has an assignment this day
-                if (start_col in schedule.columns and 
-                    not pd.isna(schedule.loc[leader, start_col]) and 
-                    str(schedule.loc[leader, start_col]).strip()):
+                if (day_col in schedule.columns and 
+                    not pd.isna(schedule.loc[leader, day_col]) and 
+                    str(schedule.loc[leader, day_col]).strip()):
                     continue
                 
                 # Find available leadership shifts for this day
@@ -172,7 +168,7 @@ class TeamScheduler:
                         if not self._is_shift_already_assigned(shift, date, schedule):
                             # Assign the shift
                             shift_description = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
-                            schedule.loc[leader, start_col] = shift_description
+                            schedule.loc[leader, day_col] = shift_description
                             assigned_count += 1
                             break
             
@@ -202,12 +198,12 @@ class TeamScheduler:
         """Check if this specific shift is already assigned to someone"""
         try:
             date_str = date.strftime('%A %m/%d')
-            start_col = f"{date_str} Start"
+            day_col = date_str
             shift_description = f"{shift['Shift']} ({shift['Start_Time']}-{shift['End_Time']})"
             
-            if start_col in schedule.columns:
+            if day_col in schedule.columns:
                 for person in schedule.index:
-                    assignment = schedule.loc[person, start_col]
+                    assignment = schedule.loc[person, day_col]
                     if not pd.isna(assignment) and str(assignment).strip():
                         # Check if this exact shift is already assigned
                         if shift_description in str(assignment):

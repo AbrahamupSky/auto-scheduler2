@@ -1146,7 +1146,7 @@ def scheduling_rules_page():
         uploaded_file = st.file_uploader(
             "Upload a CSV file with your complete rule set",
             type=['csv', 'xlsx'],
-            key="rules_upload",
+            key="bulk_rules_upload",
             help="Upload a file containing all the rules you want to use. This will replace your current rules."
         )
         
