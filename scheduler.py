@@ -435,10 +435,13 @@ class TeamScheduler:
         
         if 'Leadership' in shift_name or 'Leadership' in job_type:
             # Only Directors and Team Leaders can work leadership shifts
-            position = self.position_qualifications.get(person, '')
-            qualified = position in ['Director', 'Team Leader']
+            position = self.position_qualifications.get(person, '').strip()
             
-
+            # Accept various formats: Director, Team Leader, TL (abbreviated)
+            qualified = (position in ['Director', 'Team Leader', 'TL'] or 
+                        'director' in position.lower() or 
+                        'team leader' in position.lower() or
+                        position.lower() == 'tl')
             
             return qualified
         
