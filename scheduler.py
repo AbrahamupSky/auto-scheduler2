@@ -316,17 +316,30 @@ class TeamScheduler:
             end_time_ampm = self._convert_to_ampm(shift['End_Time'])
             shift_assignment = f"{shift_description} ({start_time_ampm}-{end_time_ampm})"
             
-            for person in selected_people:
+            # Only assign to the FIRST available person (one person per shift)
+            if selected_people:
+                person = selected_people[0]  # Take the first (best) candidate
+                
                 # Check if person already has an assignment (respect max shifts per day rule)
                 if person in assignments:
                     # Skip this person if they already have a shift and max_shifts_per_day is 1
                     max_shifts = self.scheduling_rules.get_rule_value('max_shifts_per_day') if self.scheduling_rules else 1
                     if max_shifts <= 1:
-                        continue  # Don't assign multiple shifts to same person
+                        # Try the next person in the list
+                        for next_person in selected_people[1:]:
+                            if next_person not in assignments:
+                                person = next_person
+                                break
+                        else:
+                            # All selected people already have assignments, skip this shift
+                            continue
                     else:
                         assignments[person] += f"; {shift_assignment}"
-                else:
-                    assignments[person] = shift_assignment
+                        assigned_people.add(person)
+                        continue
+                
+                # Assign the shift
+                assignments[person] = shift_assignment
                 assigned_people.add(person)  # Mark person as assigned
                 
                 # Track assignment by job type to prevent duplicates
