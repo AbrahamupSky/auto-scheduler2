@@ -142,7 +142,17 @@ class DatabaseManager:
                 session.add(team)
                 session.commit()
             
-            # Save employees and availability
+            # Clear all existing data for this team to avoid duplicates
+            session.query(Availability).filter(
+                Availability.employee_id.in_(
+                    session.query(Employee.id).filter(Employee.team_id == team.id)
+                )
+            ).delete(synchronize_session=False)
+            
+            # Batch process employees and availability
+            employees_to_add = []
+            availability_to_add = []
+            
             for _, row in availability_df.iterrows():
                 employee = session.query(Employee).filter(
                     Employee.name == row['Name'], 
@@ -163,8 +173,8 @@ class DatabaseManager:
                         job_capabilities=json.dumps(job_caps),
                         position=row.get('Position', 'Team Member')
                     )
+                    employees_to_add.append(employee)
                     session.add(employee)
-                    session.commit()
                 else:
                     # Update existing employee with job and position info
                     job_info = row.get('Job', 'General')
@@ -175,30 +185,36 @@ class DatabaseManager:
                     
                     employee.job_capabilities = json.dumps(job_caps)
                     employee.position = row.get('Position', 'Team Member')
-                    session.commit()
+            
+            # Flush to get employee IDs for new employees
+            session.flush()
+            
+            # Process availability for all employees
+            for _, row in availability_df.iterrows():
+                employee = session.query(Employee).filter(
+                    Employee.name == row['Name'], 
+                    Employee.team_id == team.id
+                ).first()
                 
-                # Clear existing availability
-                session.query(Availability).filter(
-                    Availability.employee_id == employee.id
-                ).delete()
-                
-                # Save new availability
-                days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-                for day in days:
-                    if day in row and row[day]:
-                        availability_str = str(row[day]).strip()
-                        if availability_str and availability_str.lower() not in ['off', 'unavailable', 'nan']:
-                            # Parse time range
-                            start_time, end_time = self._parse_availability_time(availability_str)
-                            
-                            availability = Availability(
-                                employee_id=employee.id,
-                                day_of_week=day,
-                                start_time=start_time,
-                                end_time=end_time,
-                                is_available=True
-                            )
-                            session.add(availability)
+                if employee:
+                    # Save new availability
+                    days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+                    for day in days:
+                        if day in row and row[day]:
+                            availability_str = str(row[day]).strip()
+                            if availability_str and availability_str.lower() not in ['off', 'unavailable', 'nan']:
+                                # Parse time range
+                                start_time, end_time = self._parse_availability_time(availability_str)
+                                
+                                availability = Availability(
+                                    employee_id=employee.id,
+                                    day_of_week=day,
+                                    start_time=start_time,
+                                    end_time=end_time,
+                                    is_available=True
+                                )
+                                availability_to_add.append(availability)
+                                session.add(availability)
             
             # Save shifts
             session.query(Shift).filter(Shift.active == True).update({Shift.active: False})

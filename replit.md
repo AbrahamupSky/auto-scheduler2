@@ -145,6 +145,10 @@ Preferred communication style: Simple, everyday language.
 - **Fixed critical availability rule enforcement**: Added proper time-based availability checking to prevent shift assignments outside workers' available time windows - resolved issue where Claudia was incorrectly assigned 2:00 PM-8:00 PM shift when her availability ended at 2:00 PM
 - **Added template format support**: Enhanced shifts file processing to support new template format with shift names in first column and days as columns (e.g., "Prep", "BOH - Shift Leader", "FOH General") - automatically detects and processes both formats seamlessly
 
+### July 31, 2025
+- **Optimized database upload performance**: Fixed slow data upload by batching database operations instead of committing each individual employee separately, reducing database round trips from hundreds to just a few commits
+- **Enhanced database efficiency**: Implemented bulk operations for clearing existing data and batch processing for availability records, significantly improving upload speed for large teams
+
 ### July 25, 2025
 - **Fixed database persistence issue**: Changed from manual "Save to Database" button to automatic saving when both availability and shifts files are uploaded, ensuring data persists between sessions without user having to remember to click save
 - **Enhanced upload feedback**: Added clear database status section showing users when their data is successfully saved and will persist between app reloads
