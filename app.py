@@ -96,6 +96,7 @@ def main():
         if st.session_state.current_team_id != new_team_id:
             st.session_state.current_team_id = new_team_id
             st.session_state.team_name = selected_team
+            st.session_state.data_saved = False  # Reset save state for new team
             
             # Load team data from database
             try:
@@ -137,7 +138,7 @@ def main():
                     st.session_state.availability_filename = None
                     st.session_state.shifts_filename = None
                     st.session_state.irregular_events = []
-                    st.rerun()
+                    st.session_state.data_saved = False  # Reset save state
                 except Exception as e:
                     st.sidebar.error(f"Error deleting team: {str(e)}")
     else:
@@ -156,8 +157,8 @@ def main():
                 st.session_state.availability_data = None
                 st.session_state.shifts_data = None
                 st.session_state.irregular_events = []
+                st.session_state.data_saved = False  # Reset save state for new team
                 st.sidebar.success(f"✅ Team '{new_team_name}' created successfully!")
-                st.rerun()
             except Exception as e:
                 st.sidebar.error(f"❌ Error creating team: {str(e)}")
         else:
@@ -304,6 +305,7 @@ def upload_data_page():
                 availability_data = processor.process_availability_file(availability_file)
                 st.session_state.availability_data = availability_data
                 st.session_state.availability_filename = availability_file.name  # Store filename
+                st.session_state.data_saved = False  # Reset save state when new file uploaded
                 
                 st.success(f"✅ Availability data uploaded successfully! File: **{availability_file.name}**")
                 
@@ -321,19 +323,21 @@ def upload_data_page():
                 
                 # Auto-save to database if both files are loaded and team is selected
                 if st.session_state.team_name and st.session_state.shifts_data is not None:
-                    try:
-                        st.info("🔄 Automatically saving team data to database...")
-                        team_id = db_manager.save_team_data(
-                            st.session_state.team_name,
-                            st.session_state.availability_data,
-                            st.session_state.shifts_data
-                        )
-                        st.session_state.current_team_id = team_id
-                        st.success("✅ Team data automatically saved to database!")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"❌ Error saving to database: {str(e)}")
-                        st.warning("💡 Try creating a new team or check your data format")
+                    # Only save if not already saved (prevent reload loop)
+                    if not hasattr(st.session_state, 'data_saved') or not st.session_state.data_saved:
+                        try:
+                            with st.spinner("🔄 Saving team data to database..."):
+                                team_id = db_manager.save_team_data(
+                                    st.session_state.team_name,
+                                    st.session_state.availability_data,
+                                    st.session_state.shifts_data
+                                )
+                                st.session_state.current_team_id = team_id
+                                st.session_state.data_saved = True
+                            st.success("✅ Team data automatically saved to database!")
+                        except Exception as e:
+                            st.error(f"❌ Error saving to database: {str(e)}")
+                            st.warning("💡 Try creating a new team or check your data format")
                 
             except Exception as e:
                 st.error(f"❌ Error processing availability file: {str(e)}")
@@ -401,6 +405,7 @@ def upload_data_page():
                     
                     st.session_state.shifts_data = shifts_data
                     st.session_state.shifts_filename = shifts_file.name  # Store filename
+                    st.session_state.data_saved = False  # Reset save state when new file uploaded
                     
                     st.success(f"✅ Shift data uploaded successfully! File: **{shifts_file.name}**")
                     
@@ -418,29 +423,30 @@ def upload_data_page():
                     
                     # Auto-save to database if both files are loaded and team is selected
                     if st.session_state.team_name and st.session_state.availability_data is not None:
-                        try:
-                            st.info("🔄 Automatically saving team data to database...")
-                            
-                            # Clean any potential problematic values
-                            cleaned_shifts = shifts_data.copy()
-                            for col in ['Shift', 'Job_Type', 'Day']:
-                                cleaned_shifts[col] = cleaned_shifts[col].astype(str).str.strip()
-                            
-                            team_id = db_manager.save_team_data(
-                                st.session_state.team_name,
-                                st.session_state.availability_data,
-                                cleaned_shifts
-                            )
-                            st.session_state.current_team_id = team_id
-                            st.success("✅ Team data automatically saved to database!")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"❌ Error saving to database: {str(e)}")
-                            st.error(f"Debug info: Error type: {type(e).__name__}")
-                            st.warning("💡 Try creating a new team or check your data format")
-                            # Show more detailed error information
-                            if "invalid literal for int()" in str(e):
-                                st.error("This looks like a data type conversion error. Please check that all time values are in the correct format (HH:MM).")
+                        # Only save if not already saved (prevent reload loop)
+                        if not hasattr(st.session_state, 'data_saved') or not st.session_state.data_saved:
+                            try:
+                                with st.spinner("🔄 Saving team data to database..."):
+                                    # Clean any potential problematic values
+                                    cleaned_shifts = shifts_data.copy()
+                                    for col in ['Shift', 'Job_Type', 'Day']:
+                                        cleaned_shifts[col] = cleaned_shifts[col].astype(str).str.strip()
+                                    
+                                    team_id = db_manager.save_team_data(
+                                        st.session_state.team_name,
+                                        st.session_state.availability_data,
+                                        cleaned_shifts
+                                    )
+                                    st.session_state.current_team_id = team_id
+                                    st.session_state.data_saved = True
+                                st.success("✅ Team data automatically saved to database!")
+                            except Exception as e:
+                                st.error(f"❌ Error saving to database: {str(e)}")
+                                st.error(f"Debug info: Error type: {type(e).__name__}")
+                                st.warning("💡 Try creating a new team or check your data format")
+                                # Show more detailed error information
+                                if "invalid literal for int()" in str(e):
+                                    st.error("This looks like a data type conversion error. Please check that all time values are in the correct format (HH:MM).")
                 else:
                     st.error("❌ No valid shifts data was processed from the file")
                 
