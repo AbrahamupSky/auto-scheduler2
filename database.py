@@ -594,26 +594,57 @@ class DatabaseManager:
         """Normalize time string to 24-hour format"""
         time_str = time_str.lower().strip()
         
+        # Handle malformed entries with extra letters like "11aam", "215pm"
         if 'am' in time_str or 'pm' in time_str:
             is_pm = 'pm' in time_str
+            
+            # Clean up malformed entries
+            time_str = time_str.replace('aam', 'am').replace('ppm', 'pm')  # Fix double letters
             time_str = time_str.replace('am', '').replace('pm', '').strip()
             
+            # Handle entries like "215" that should be "2:15"
+            if len(time_str) >= 3 and ':' not in time_str and time_str.isdigit():
+                if len(time_str) == 3:  # Like "215" -> "2:15"
+                    time_str = time_str[0] + ':' + time_str[1:]
+                elif len(time_str) == 4:  # Like "1215" -> "12:15"
+                    time_str = time_str[:2] + ':' + time_str[2:]
+            
+            try:
+                if ':' in time_str:
+                    hour, minute = time_str.split(':')
+                    hour = int(hour)
+                    minute = int(minute)
+                else:
+                    hour = int(time_str)
+                    minute = 0
+                
+                # Validate ranges
+                if hour < 0 or hour > 12 or minute < 0 or minute >= 60:
+                    return '00:00'  # Default for invalid times
+                
+                if is_pm and hour != 12:
+                    hour += 12
+                elif not is_pm and hour == 12:
+                    hour = 0
+                
+                return f"{hour:02d}:{minute:02d}"
+                
+            except (ValueError, IndexError):
+                # Return default time for unparseable entries
+                return '00:00'
+        
+        # Handle 24-hour format or just numbers
+        try:
             if ':' in time_str:
-                hour, minute = time_str.split(':')
-                hour = int(hour)
-                minute = int(minute)
+                return time_str
             else:
                 hour = int(time_str)
-                minute = 0
-            
-            if is_pm and hour != 12:
-                hour += 12
-            elif not is_pm and hour == 12:
-                hour = 0
-            
-            return f"{hour:02d}:{minute:02d}"
-        
-        return time_str if ':' in time_str else f"{time_str}:00"
+                if 0 <= hour <= 23:
+                    return f"{hour:02d}:00"
+                else:
+                    return '00:00'
+        except ValueError:
+            return '00:00'
 
 # Initialize database
 db_manager = DatabaseManager()
