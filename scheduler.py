@@ -301,12 +301,13 @@ class TeamScheduler:
                     else:
                         available_people = multi_job_workers
             
-            # Select best candidates based on optimization priority
-            selected_people = self._select_best_candidates(
+            # Select best candidates with fair distribution priority
+            selected_people = self._select_best_candidates_with_fairness(
                 available_people,
                 shift,
                 optimization_priority,
-                allow_overtime
+                allow_overtime,
+                assigned_people  # Pass current assignments for fair distribution
             )
             
             # Create descriptive shift assignment with job type and position info
@@ -538,6 +539,27 @@ class TeamScheduler:
         
         # For now, assume no conflicts if different shifts
         return False
+    
+    def _select_best_candidates_with_fairness(self, available_people, shift, optimization_priority, allow_overtime, assigned_people):
+        """Select best candidates ensuring fair distribution across all workers"""
+        if not available_people:
+            return []
+        
+        import random
+        
+        # ALWAYS prioritize people who haven't been assigned yet
+        unassigned_people = [p for p in available_people if p not in assigned_people]
+        
+        if unassigned_people:
+            # If there are unassigned people, give them priority
+            candidates = unassigned_people.copy()
+            random.shuffle(candidates)  # Random order among unassigned for fairness
+            return candidates
+        else:
+            # If everyone has been assigned, use the original logic but shuffle for fairness
+            candidates = available_people.copy()
+            random.shuffle(candidates)
+            return candidates
     
     def _select_best_candidates(self, available_people, shift, optimization_priority, allow_overtime):
         """Select best candidates for a shift based on optimization priority"""
