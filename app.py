@@ -501,6 +501,50 @@ def upload_data_page():
         if st.session_state.availability_data is not None and st.session_state.shifts_data is not None:
             st.success(f"✅ **All data is saved to database for team: {st.session_state.team_name}**")
             st.info("🔄 Data will automatically persist between sessions and app reloads")
+            
+            # Add manual update button for existing teams
+            st.markdown("---")
+            st.subheader("🔄 Update Team Data")
+            st.info("If you've uploaded new files but see old data, click the button below to replace the existing team data with your newly uploaded files.")
+            
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("🔄 Update Team Data", type="primary", help="Replace existing team data with newly uploaded files"):
+                    try:
+                        with st.spinner("🔄 Updating team data in database..."):
+                            # Clean any potential problematic values
+                            cleaned_shifts = st.session_state.shifts_data.copy()
+                            for col in ['Shift', 'Job_Type', 'Day']:
+                                cleaned_shifts[col] = cleaned_shifts[col].astype(str).str.strip()
+                            
+                            # Update the existing team with new data
+                            db_manager.save_team_data(
+                                st.session_state.team_name,
+                                st.session_state.availability_data,
+                                cleaned_shifts,
+                                team_id=st.session_state.current_team_id  # Pass existing team ID to update
+                            )
+                            st.session_state.data_saved = True
+                        st.success("✅ Team data updated successfully!")
+                        st.info("🔄 Your new data is now saved and will persist")
+                    except Exception as e:
+                        st.error(f"❌ Error updating team data: {str(e)}")
+            
+            with col2:
+                if st.button("📥 Reload from Database", help="Reload the saved data from database, discarding any newly uploaded files"):
+                    try:
+                        availability_data, shifts_data = db_manager.load_team_data(st.session_state.current_team_id)
+                        if availability_data is not None and shifts_data is not None:
+                            st.session_state.availability_data = availability_data
+                            st.session_state.shifts_data = shifts_data
+                            st.session_state.availability_filename = f"{st.session_state.team_name}_availability (from database)"
+                            st.session_state.shifts_filename = f"{st.session_state.team_name}_shifts (from database)"
+                            st.success("✅ Data reloaded from database!")
+                            st.rerun()
+                        else:
+                            st.error("❌ No data found in database for this team")
+                    except Exception as e:
+                        st.error(f"❌ Error reloading data: {str(e)}")
         else:
             st.warning("⚠️ Upload both availability and shifts files to save to database")
     else:

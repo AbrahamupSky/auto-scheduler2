@@ -131,16 +131,25 @@ class DatabaseManager:
         """Get database session"""
         return self.SessionLocal()
     
-    def save_team_data(self, team_name, availability_df, shifts_df):
+    def save_team_data(self, team_name, availability_df, shifts_df, team_id=None):
         """Save team availability and shift data to database"""
         session = self.get_session()
         try:
             # Create or get team
-            team = session.query(Team).filter(Team.name == team_name).first()
-            if not team:
-                team = Team(name=team_name)
-                session.add(team)
-                session.commit()
+            if team_id:
+                # Updating existing team
+                team = session.query(Team).filter(Team.id == team_id).first()
+                if not team:
+                    raise ValueError(f"Team with ID {team_id} not found")
+                # Update team name if it changed
+                team.name = team_name
+            else:
+                # Creating new team or finding by name
+                team = session.query(Team).filter(Team.name == team_name).first()
+                if not team:
+                    team = Team(name=team_name)
+                    session.add(team)
+                    session.commit()
             
             # Clear all existing data for this team to avoid duplicates
             session.query(Availability).filter(
