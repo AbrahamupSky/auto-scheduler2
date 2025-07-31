@@ -24,6 +24,9 @@ class TeamScheduler:
     def generate_schedule(self, start_date, end_date, optimization_priority, allow_overtime):
         """Generate optimized schedule for the given date range"""
         try:
+            # Reset weekly assignments counter for fair distribution
+            self._weekly_assignments = {}
+            
             # Generate date range
             date_range = pd.date_range(start=start_date, end=end_date, freq='D')
             
@@ -301,13 +304,14 @@ class TeamScheduler:
                     else:
                         available_people = multi_job_workers
             
-            # Select best candidates with fair distribution priority
-            selected_people = self._select_best_candidates_with_fairness(
+            # Select best candidates with weekly fairness priority
+            selected_people = self._select_best_candidates_with_weekly_fairness(
                 available_people,
                 shift,
                 optimization_priority,
                 allow_overtime,
-                assigned_people  # Pass current assignments for fair distribution
+                assigned_people,  # Pass current day assignments  
+                date  # Pass current date for weekly tracking
             )
             
             # Create descriptive shift assignment with job type and position info
@@ -342,6 +346,11 @@ class TeamScheduler:
                 # Assign the shift
                 assignments[person] = shift_assignment
                 assigned_people.add(person)  # Mark person as assigned
+                
+                # Track weekly assignments for fairness
+                if not hasattr(self, '_weekly_assignments'):
+                    self._weekly_assignments = {}
+                self._weekly_assignments[person] = self._weekly_assignments.get(person, 0) + 1
                 
                 # Track assignment by job type to prevent duplicates
                 if job_type not in assigned_people_by_job:
@@ -540,8 +549,41 @@ class TeamScheduler:
         # For now, assume no conflicts if different shifts
         return False
     
+    def _select_best_candidates_with_weekly_fairness(self, available_people, shift, optimization_priority, allow_overtime, assigned_people, current_date):
+        """Select best candidates ensuring weekly fairness - everyone gets at least one shift before anyone gets two"""
+        if not available_people:
+            return []
+        
+        import random
+        
+        # Initialize weekly tracking if not exists
+        if not hasattr(self, '_weekly_assignments'):
+            self._weekly_assignments = {}
+        
+        # Count how many shifts each person has gotten this week
+        people_with_zero_shifts = []
+        people_with_shifts = []
+        
+        for person in available_people:
+            shift_count = self._weekly_assignments.get(person, 0)
+            if shift_count == 0:
+                people_with_zero_shifts.append(person)
+            else:
+                people_with_shifts.append((person, shift_count))
+        
+        # ALWAYS prioritize people with zero shifts first
+        if people_with_zero_shifts:
+            candidates = people_with_zero_shifts.copy()
+            random.shuffle(candidates)  # Random order among those with zero shifts
+            return candidates
+        else:
+            # If everyone has at least one shift, prioritize those with fewer shifts
+            people_with_shifts.sort(key=lambda x: x[1])  # Sort by shift count
+            candidates = [person for person, count in people_with_shifts]
+            return candidates
+    
     def _select_best_candidates_with_fairness(self, available_people, shift, optimization_priority, allow_overtime, assigned_people):
-        """Select best candidates ensuring fair distribution across all workers"""
+        """Select best candidates ensuring fair distribution across all workers (daily)"""
         if not available_people:
             return []
         
