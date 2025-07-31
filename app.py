@@ -1068,7 +1068,7 @@ def export_page():
     
     st.subheader("Export Options")
     
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns(3)
     
     with col1:
         export_format = st.selectbox(
@@ -1079,6 +1079,46 @@ def export_page():
     with col2:
         include_stats = st.checkbox("Include Statistics", value=True)
     
+    with col3:
+        # Filename customization
+        default_filename = f"schedule_{datetime.now().strftime('%Y%m%d')}"
+        
+        # Quick filename options
+        filename_preset = st.selectbox(
+            "Quick Options",
+            [
+                "Custom",
+                f"schedule_{datetime.now().strftime('%Y%m%d')}",
+                f"weekly_schedule_{datetime.now().strftime('%m_%d_%Y')}",
+                f"team_schedule_{datetime.now().strftime('%Y%m%d')}",
+                f"{st.session_state.team_name or 'team'}_schedule_{datetime.now().strftime('%Y%m%d')}"
+            ],
+            help="Choose a preset filename or select 'Custom' to enter your own"
+        )
+        
+        if filename_preset == "Custom":
+            custom_filename = st.text_input(
+                "Custom File Name",
+                value=default_filename,
+                help="Enter a custom filename (extension will be added automatically)"
+            )
+        else:
+            custom_filename = filename_preset
+            st.text(f"Filename: {custom_filename}")
+        
+        # Show preview
+        if export_format != "Copy to Clipboard":
+            extension = ".csv" if export_format == "CSV" else ".xlsx"
+            st.caption(f"📁 Final filename: **{custom_filename.strip()}{extension}**")
+    
+    # Validate filename
+    if custom_filename and any(char in custom_filename for char in '<>:"/\\|?*'):
+        st.error("❌ Filename contains invalid characters. Please avoid: < > : \" / \\ | ? *")
+        return
+    
+    if not custom_filename.strip():
+        custom_filename = default_filename
+    
     if st.button("📥 Export Schedule", type="primary"):
         try:
             if export_format == "CSV":
@@ -1086,7 +1126,7 @@ def export_page():
                 st.download_button(
                     label="Download CSV",
                     data=csv_data,
-                    file_name=f"schedule_{datetime.now().strftime('%Y%m%d')}.csv",
+                    file_name=f"{custom_filename.strip()}.csv",
                     mime="text/csv"
                 )
             
@@ -1103,7 +1143,7 @@ def export_page():
                 st.download_button(
                     label="Download Excel",
                     data=excel_buffer.getvalue(),
-                    file_name=f"schedule_{datetime.now().strftime('%Y%m%d')}.xlsx",
+                    file_name=f"{custom_filename.strip()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
             
