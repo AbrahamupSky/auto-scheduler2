@@ -217,6 +217,99 @@ def main():
 def upload_data_page():
     st.header("📁 Upload Team Data")
     
+    # Team Management section
+    if st.session_state.current_team_id and st.session_state.team_name:
+        st.subheader("🗂️ Team Management")
+        
+        col1, col2, col3 = st.columns([2, 1, 1])
+        
+        with col1:
+            st.info(f"📋 Currently managing: **{st.session_state.team_name}**")
+        
+        with col2:
+            if st.button("🔄 Reload from Database", help="Reload team data from database, discarding any unsaved changes"):
+                try:
+                    availability_df, shifts_df = db_manager.load_team_data(st.session_state.current_team_id)
+                    if availability_df is not None and shifts_df is not None:
+                        st.session_state.availability_data = availability_df
+                        st.session_state.shifts_data = shifts_df
+                        st.session_state.availability_filename = f"{st.session_state.team_name}_availability (from database)"
+                        st.session_state.shifts_filename = f"{st.session_state.team_name}_shifts (from database)"
+                        
+                        # Load irregular events
+                        events_list = db_manager.load_irregular_events(st.session_state.current_team_id)
+                        st.session_state.irregular_events = events_list
+                        
+                        st.success("✅ Team data reloaded from database!")
+                        st.rerun()
+                    else:
+                        st.warning("⚠️ No data found in database for this team.")
+                except Exception as e:
+                    st.error(f"❌ Error reloading data: {str(e)}")
+        
+        with col3:
+            if st.button("🗑️ Delete Team", type="secondary", help="Permanently delete this team and all its data"):
+                # Initialize session state for delete confirmation
+                if 'show_delete_confirmation' not in st.session_state:
+                    st.session_state.show_delete_confirmation = False
+                st.session_state.show_delete_confirmation = True
+    
+    # Show delete confirmation dialog if triggered
+    if st.session_state.get('show_delete_confirmation', False):
+        st.error("⚠️ **Danger Zone: Delete Team**")
+        st.warning(f"This will permanently delete **{st.session_state.team_name}** and all associated data including:")
+        st.write("• All employee availability data")
+        st.write("• All shift templates")
+        st.write("• All saved schedules")
+        st.write("• All irregular events")
+        st.write("• All scheduling history")
+        
+        col1, col2, col3 = st.columns([1, 1, 1])
+        
+        with col1:
+            confirm_name = st.text_input(
+                f"Type '{st.session_state.team_name}' to confirm:",
+                key="delete_team_confirm",
+                placeholder="Team name here..."
+            )
+        
+        with col2:
+            if st.button("❌ Cancel", type="secondary"):
+                st.session_state.show_delete_confirmation = False
+                st.rerun()
+        
+        with col3:
+            # Only show delete button if name matches
+            if confirm_name == st.session_state.team_name:
+                if st.button("🔥 Delete Forever", type="primary"):
+                    try:
+                        team_name = st.session_state.team_name  # Store before deletion
+                        db_manager.delete_team(st.session_state.current_team_id)
+                        
+                        # Reset all session state
+                        st.session_state.current_team_id = None
+                        st.session_state.team_name = None
+                        st.session_state.availability_data = None
+                        st.session_state.shifts_data = None
+                        st.session_state.availability_filename = None
+                        st.session_state.shifts_filename = None
+                        st.session_state.irregular_events = []
+                        st.session_state.generated_schedule = None
+                        st.session_state.show_delete_confirmation = False
+                        
+                        st.success(f"✅ Team '{team_name}' has been permanently deleted!")
+                        st.info("👈 Please select a different team from the sidebar or create a new one.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"❌ Error deleting team: {str(e)}")
+            else:
+                st.button("🔥 Delete Forever", type="primary", disabled=True, help="Type the team name above to enable")
+        
+        if confirm_name and confirm_name != st.session_state.team_name:
+            st.error("❌ Team name doesn't match. Please type the exact team name.")
+        
+        st.markdown("---")
+    
     # Download templates section
     st.subheader("📥 Download Templates")
     col1, col2, col3 = st.columns(3)
