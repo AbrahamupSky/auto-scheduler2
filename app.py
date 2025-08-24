@@ -717,24 +717,39 @@ def irregular_events_page():
             
             # Job type filter
             try:
-                available_jobs = ["Any"] + list(st.session_state.availability_data['Job'].dropna().str.split(',').explode().str.strip().unique())
+                # Check if Job column exists
+                if 'Job' in st.session_state.availability_data.columns:
+                    job_data = st.session_state.availability_data['Job'].dropna()
+                    if len(job_data) > 0:
+                        available_jobs = ["Any"] + list(job_data.astype(str).str.split(',').explode().str.strip().unique())
+                    else:
+                        available_jobs = ["Any", "General"]
+                else:
+                    available_jobs = ["Any", "General"]
                 selected_job = st.selectbox("Job Type", available_jobs)
                 
                 # Position filter
-                available_positions = ["Any"] + list(st.session_state.availability_data['Position'].dropna().unique())
+                if 'Position' in st.session_state.availability_data.columns:
+                    position_data = st.session_state.availability_data['Position'].dropna()
+                    if len(position_data) > 0:
+                        available_positions = ["Any"] + list(position_data.astype(str).unique())
+                    else:
+                        available_positions = ["Any", "Team Member"]
+                else:
+                    available_positions = ["Any", "Team Member"]
                 selected_position = st.selectbox("Position", available_positions)
                 
                 # Apply filters to find matching people
                 filtered_data = st.session_state.availability_data.copy()
                 
                 # Filter by job type if not "Any"
-                if selected_job != "Any":
+                if selected_job != "Any" and 'Job' in filtered_data.columns:
                     filtered_data = filtered_data[
                         filtered_data['Job'].apply(lambda x: pd.notna(x) and selected_job in str(x))
                     ]
                 
                 # Filter by position if not "Any"
-                if selected_position != "Any":
+                if selected_position != "Any" and 'Position' in filtered_data.columns:
                     filtered_data = filtered_data[filtered_data['Position'] == selected_position]
                 
                 affected_people = filtered_data['Name'].tolist()
