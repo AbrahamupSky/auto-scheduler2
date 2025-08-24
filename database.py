@@ -159,6 +159,18 @@ class DatabaseManager:
                 )
             ).delete(synchronize_session=False)
             
+            # Get current employee names from the uploaded file
+            uploaded_employee_names = set(availability_df['Name'].tolist())
+            
+            # Deactivate employees who are no longer in the uploaded file
+            employees_to_deactivate = session.query(Employee).filter(
+                Employee.team_id == team.id,
+                ~Employee.name.in_(uploaded_employee_names)
+            ).all()
+            
+            for employee in employees_to_deactivate:
+                employee.active = False
+            
             # Batch process employees and availability
             employees_to_add = []
             availability_to_add = []
@@ -195,6 +207,8 @@ class DatabaseManager:
                     
                     employee.job_capabilities = json.dumps(job_caps)
                     employee.position = row.get('Position', 'Team Member')
+                    # Reactivate employee if they were previously deactivated
+                    employee.active = True
             
             # Flush to get employee IDs for new employees
             session.flush()
