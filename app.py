@@ -647,24 +647,30 @@ def irregular_events_page():
     st.header("🎯 Irregular Events (Enhanced)")
     st.markdown("Add meetings, time off, and other non-regular schedule items with flexible group selection")
     
-    # Auto-cleanup past events when page loads
+    # Auto-cleanup past events when page loads (with better error handling)
     if st.session_state.current_team_id:
         # Check if we've already cleaned up in this session
         if 'past_events_cleaned' not in st.session_state:
             try:
-                deleted_count = db_manager.delete_past_irregular_events(st.session_state.current_team_id)
-                if deleted_count > 0:
-                    st.success(f"🧹 Automatically cleaned up {deleted_count} past events from database")
-                st.session_state.past_events_cleaned = True
-                
-                # Reload events from database after cleanup
-                if st.session_state.current_team_id:
+                # Only attempt cleanup if team ID is valid
+                if isinstance(st.session_state.current_team_id, int):
+                    deleted_count = db_manager.delete_past_irregular_events(st.session_state.current_team_id)
+                    if deleted_count > 0:
+                        st.success(f"🧹 Automatically cleaned up {deleted_count} past events from database")
+                    
+                    # Reload events from database after cleanup
                     updated_events = db_manager.load_irregular_events(st.session_state.current_team_id)
-                    if updated_events:
+                    if updated_events is not None:
                         st.session_state.irregular_events = updated_events
+                else:
+                    st.warning("⚠️ Invalid team ID - skipping automatic cleanup")
+                
+                st.session_state.past_events_cleaned = True
                         
             except Exception as e:
-                st.error(f"❌ Error during automatic cleanup: {str(e)}")
+                st.warning(f"⚠️ Automatic cleanup skipped: {str(e)}")
+                # Set flag to prevent repeated attempts
+                st.session_state.past_events_cleaned = True
     
     # Debug info to confirm new version is loading
     st.info("✨ Enhanced version with individual delete buttons and auto-cleanup of past events!")
