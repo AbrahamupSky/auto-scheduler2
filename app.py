@@ -657,13 +657,15 @@ def irregular_events_page():
                     deleted_count = db_manager.delete_past_irregular_events(st.session_state.current_team_id)
                     if deleted_count > 0:
                         st.success(f"🧹 Automatically cleaned up {deleted_count} past events from database")
+                    else:
+                        st.info("✨ Database is clean - no past events to remove")
                     
                     # Reload events from database after cleanup
                     updated_events = db_manager.load_irregular_events(st.session_state.current_team_id)
                     if updated_events is not None:
                         st.session_state.irregular_events = updated_events
                 else:
-                    st.warning("⚠️ Invalid team ID - skipping automatic cleanup")
+                    st.info("📝 Select a team to enable automatic cleanup")
                 
                 st.session_state.past_events_cleaned = True
                         
