@@ -111,6 +111,7 @@ class IrregularEvent(Base):
     start_time = Column(String)
     end_time = Column(String)
     description = Column(Text)
+    group_identifier = Column(String)
     ignore_scheduling_rules = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     
@@ -276,6 +277,7 @@ class DatabaseManager:
                             start_time=str(event['start_time']),
                             end_time=str(event['end_time']),
                             description=event.get('description', ''),
+                            group_identifier=event.get('group_identifier', ''),
                             ignore_scheduling_rules=event.get('ignore_scheduling_rules', True)
                         )
                         session.add(irregular_event)
@@ -470,8 +472,8 @@ class DatabaseManager:
                         'start_time': start_time,
                         'end_time': end_time,
                         'description': event.description or '',
-                        'group_type': 'Individual Person',
-                        'group_identifier': f"Individual: {event.employee.name}",
+                        'group_type': 'Individual Person' if not event.group_identifier or 'Individual:' in event.group_identifier else 'Group Selection',
+                        'group_identifier': event.group_identifier or f"Individual: {event.employee.name}",
                         'ignore_scheduling_rules': event.ignore_scheduling_rules
                     })
                 except Exception as time_error:
@@ -539,6 +541,39 @@ class DatabaseManager:
             
             # Delete all past events
             for event in past_events:
+                session.delete(event)
+            
+            session.commit()
+            return deleted_count
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
+    def delete_irregular_events_by_group(self, team_id, group_identifier, event_type, event_date, start_time, end_time):
+        """Delete all irregular events that belong to the same group"""
+        session = self.get_session()
+        try:
+            # Convert times to string format for comparison
+            start_time_str = str(start_time)
+            end_time_str = str(end_time)
+            
+            # Find all events in the group
+            events_to_delete = session.query(IrregularEvent).join(Employee).filter(
+                Employee.team_id == team_id,
+                IrregularEvent.group_identifier == group_identifier,
+                IrregularEvent.event_type == event_type,
+                IrregularEvent.event_date == event_date,
+                IrregularEvent.start_time == start_time_str,
+                IrregularEvent.end_time == end_time_str
+            ).all()
+            
+            deleted_count = len(events_to_delete)
+            
+            # Delete all events in the group
+            for event in events_to_delete:
                 session.delete(event)
             
             session.commit()

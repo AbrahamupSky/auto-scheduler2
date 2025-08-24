@@ -914,32 +914,80 @@ def irregular_events_page():
         events_df['rule_exception'] = events_df.apply(lambda row: 
             "Yes" if row.get('ignore_scheduling_rules', True) else "No", axis=1)
         
-        # Display events as individual cards with delete buttons
+        # Group events by their group identifier, type, date, and time
         st.markdown("**📝 All Events:**")
         
-        # Helper function to delete event from session state
-        def remove_event_from_session(event_index):
-            if 0 <= event_index < len(st.session_state.irregular_events):
-                removed_event = st.session_state.irregular_events.pop(event_index)
-                return removed_event
-            return None
+        # Group events
+        grouped_events = {}
+        for event in st.session_state.irregular_events:
+            # Create a key for grouping
+            group_key = (
+                event.get('group_identifier', f"Individual: {event['person']}"),
+                event['type'],
+                event['date'].strftime('%Y%m%d'),
+                str(event['start_time']),
+                str(event['end_time'])
+            )
+            
+            if group_key not in grouped_events:
+                grouped_events[group_key] = []
+            grouped_events[group_key].append(event)
         
-        # Display each event as a card
-        for idx, event in enumerate(st.session_state.irregular_events):
+        # Helper function to remove group events from session state
+        def remove_group_from_session(group_identifier, event_type, event_date, start_time, end_time):
+            removed_events = []
+            remaining_events = []
+            
+            for event in st.session_state.irregular_events:
+                if (event.get('group_identifier') == group_identifier and 
+                    event['type'] == event_type and
+                    event['date'] == event_date and
+                    event['start_time'] == start_time and
+                    event['end_time'] == end_time):
+                    removed_events.append(event)
+                else:
+                    remaining_events.append(event)
+            
+            st.session_state.irregular_events = remaining_events
+            return removed_events
+        
+        # Display grouped events
+        for group_idx, (group_key, events_in_group) in enumerate(grouped_events.items()):
+            group_identifier, event_type, date_str, start_time_str, end_time_str = group_key
+            
             with st.container():
                 col1, col2, col3 = st.columns([6, 2, 1])
                 
                 with col1:
                     # Event details
-                    formatted_start = format_time_ampm(event['start_time'])
-                    formatted_end = format_time_ampm(event['end_time'])
+                    first_event = events_in_group[0]
+                    formatted_start = format_time_ampm(first_event['start_time'])
+                    formatted_end = format_time_ampm(first_event['end_time'])
                     
-                    st.markdown(f"""
-                    **{event['type']}** - {event['person']}  
-                    📅 {event['date'].strftime('%A, %B %d, %Y')} | ⏰ {formatted_start} - {formatted_end}  
-                    📝 {event.get('description', 'No description')}  
-                    👥 {event.get('group_identifier', 'Individual')} | 🔧 {'Ignores Rules' if event.get('ignore_scheduling_rules', True) else 'Follows Rules'}
-                    """)
+                    # Determine if this is a group event or individual
+                    is_group_event = len(events_in_group) > 1 or not group_identifier.startswith("Individual:")
+                    
+                    if is_group_event:
+                        people_list = [event['person'] for event in events_in_group]
+                        people_preview = ", ".join(people_list[:3])
+                        if len(people_list) > 3:
+                            people_preview += f" and {len(people_list) - 3} more"
+                        
+                        st.markdown(f"""
+                        **{first_event['type']}** - Group Event ({len(events_in_group)} people)  
+                        📅 {first_event['date'].strftime('%A, %B %d, %Y')} | ⏰ {formatted_start} - {formatted_end}  
+                        📝 {first_event.get('description', 'No description')}  
+                        👥 {group_identifier}  
+                        👤 People: {people_preview}  
+                        🔧 {'Ignores Rules' if first_event.get('ignore_scheduling_rules', True) else 'Follows Rules'}
+                        """)
+                    else:
+                        st.markdown(f"""
+                        **{first_event['type']}** - {first_event['person']}  
+                        📅 {first_event['date'].strftime('%A, %B %d, %Y')} | ⏰ {formatted_start} - {formatted_end}  
+                        📝 {first_event.get('description', 'No description')}  
+                        👥 {group_identifier} | 🔧 {'Ignores Rules' if first_event.get('ignore_scheduling_rules', True) else 'Follows Rules'}
+                        """)
                 
                 with col2:
                     event_type_color = {
@@ -948,33 +996,60 @@ def irregular_events_page():
                         'Training': '🟩',
                         'Other': '🟪'
                     }
-                    st.markdown(f"{event_type_color.get(event['type'], '⚪')} {event['type']}")
+                    if is_group_event:
+                        st.markdown(f"{event_type_color.get(event_type, '⚪')} {event_type}")
+                        st.markdown(f"**{len(events_in_group)} people**")
+                    else:
+                        st.markdown(f"{event_type_color.get(event_type, '⚪')} {event_type}")
                 
                 with col3:
-                    # Delete button for this specific event
-                    delete_key = f"delete_event_{idx}"
-                    if st.button("🗑️", key=delete_key, help=f"Delete {event['type']} event for {event['person']}"):
+                    # Delete button for this group/individual event
+                    delete_key = f"delete_group_{group_idx}"
+                    button_text = "🗑️"
+                    button_help = f"Delete {event_type} event affecting {len(events_in_group)} people" if is_group_event else f"Delete {event_type} event for {first_event['person']}"
+                    
+                    if st.button(button_text, key=delete_key, help=button_help):
                         # Remove from session state
-                        removed_event = remove_event_from_session(idx)
+                        removed_events = remove_group_from_session(
+                            group_identifier,
+                            event_type,
+                            first_event['date'],
+                            first_event['start_time'],
+                            first_event['end_time']
+                        )
                         
                         # Remove from database if team is selected
-                        if st.session_state.current_team_id and removed_event:
+                        if st.session_state.current_team_id and removed_events:
                             try:
-                                success = db_manager.delete_irregular_event(
-                                    st.session_state.current_team_id,
-                                    removed_event['person'],
-                                    removed_event['date'],
-                                    removed_event['start_time'],
-                                    removed_event['end_time']
-                                )
-                                if success:
-                                    st.success(f"✅ Deleted {removed_event['type']} event for {removed_event['person']}")
+                                if is_group_event:
+                                    # Use group delete function
+                                    deleted_count = db_manager.delete_irregular_events_by_group(
+                                        st.session_state.current_team_id,
+                                        group_identifier,
+                                        event_type,
+                                        first_event['date'],
+                                        first_event['start_time'],
+                                        first_event['end_time']
+                                    )
+                                    st.success(f"✅ Deleted {event_type} group event affecting {deleted_count} people")
                                 else:
-                                    st.warning("⚠️ Event removed from display but may not exist in database")
+                                    # Use individual delete function
+                                    success = db_manager.delete_irregular_event(
+                                        st.session_state.current_team_id,
+                                        first_event['person'],
+                                        first_event['date'],
+                                        first_event['start_time'],
+                                        first_event['end_time']
+                                    )
+                                    if success:
+                                        st.success(f"✅ Deleted {event_type} event for {first_event['person']}")
+                                    else:
+                                        st.warning("⚠️ Event removed from display but may not exist in database")
                             except Exception as e:
                                 st.error(f"❌ Error deleting from database: {str(e)}")
                         else:
-                            st.success(f"✅ Event removed from display")
+                            event_count = len(removed_events)
+                            st.success(f"✅ Removed {event_count} event{'s' if event_count != 1 else ''} from display")
                         
                         st.rerun()
                 
