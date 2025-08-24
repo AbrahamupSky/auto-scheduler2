@@ -78,6 +78,14 @@ def main():
     # Sidebar for navigation
     st.sidebar.title("Navigation")
     
+    # Page selection at the top for better UX
+    page = st.sidebar.selectbox(
+        "Choose a page",
+        ["Upload Data", "Scheduling Rules", "Irregular Events", "Generate Schedule", "View Schedule", "Export", "Saved Schedules"]
+    )
+    
+    st.sidebar.markdown("---")
+    
     # Team selection
     st.sidebar.subheader("Team Management")
     teams = db_manager.get_teams()
@@ -193,11 +201,6 @@ def main():
             st.sidebar.info("📝 No irregular events")
         
         st.sidebar.markdown("---")
-    
-    page = st.sidebar.selectbox(
-        "Choose a page",
-        ["Upload Data", "Scheduling Rules", "Irregular Events", "Generate Schedule", "View Schedule", "Export", "Saved Schedules"]
-    )
     
     if page == "Upload Data":
         upload_data_page()
