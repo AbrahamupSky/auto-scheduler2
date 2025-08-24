@@ -463,6 +463,7 @@ class DatabaseManager:
                         end_time = datetime.strptime(event.end_time, '%H:%M:%S').time()
                     
                     events_list.append({
+                        'id': f"{event.employee.name}_{event.event_date.strftime('%Y%m%d')}_{event.start_time}_{event.end_time}",
                         'type': event.event_type,
                         'person': event.employee.name,
                         'date': event.event_date,
@@ -480,6 +481,44 @@ class DatabaseManager:
             
         except Exception as e:
             return []
+        finally:
+            session.close()
+    
+    def delete_irregular_event(self, team_id, event_person, event_date, start_time, end_time):
+        """Delete a specific irregular event"""
+        session = self.get_session()
+        try:
+            # Find the employee
+            employee = session.query(Employee).filter(
+                Employee.name == event_person,
+                Employee.team_id == team_id
+            ).first()
+            
+            if not employee:
+                return False
+            
+            # Convert times to string format for comparison
+            start_time_str = str(start_time)
+            end_time_str = str(end_time)
+            
+            # Find and delete the specific event
+            event_to_delete = session.query(IrregularEvent).filter(
+                IrregularEvent.employee_id == employee.id,
+                IrregularEvent.event_date == event_date,
+                IrregularEvent.start_time == start_time_str,
+                IrregularEvent.end_time == end_time_str
+            ).first()
+            
+            if event_to_delete:
+                session.delete(event_to_delete)
+                session.commit()
+                return True
+            
+            return False
+            
+        except Exception as e:
+            session.rollback()
+            raise e
         finally:
             session.close()
     

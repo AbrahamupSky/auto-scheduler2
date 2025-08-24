@@ -895,21 +895,71 @@ def irregular_events_page():
         events_df['rule_exception'] = events_df.apply(lambda row: 
             "Yes" if row.get('ignore_scheduling_rules', True) else "No", axis=1)
         
-        # Display events in a more organized way
-        display_cols = ['type', 'person', 'formatted_date', 'formatted_time', 'description', 'group_identifier', 'rule_exception']
-        column_config = {
-            'type': 'Event Type',
-            'person': 'Person',
-            'formatted_date': 'Date',
-            'formatted_time': 'Time',
-            'description': 'Description',
-            'group_identifier': 'Group',
-            'rule_exception': 'Ignores Rules'
-        }
+        # Display events as individual cards with delete buttons
+        st.markdown("**📝 All Events:**")
         
-        st.dataframe(events_df[display_cols], 
-                    use_container_width=True,
-                    column_config=column_config)
+        # Helper function to delete event from session state
+        def remove_event_from_session(event_index):
+            if 0 <= event_index < len(st.session_state.irregular_events):
+                removed_event = st.session_state.irregular_events.pop(event_index)
+                return removed_event
+            return None
+        
+        # Display each event as a card
+        for idx, event in enumerate(st.session_state.irregular_events):
+            with st.container():
+                col1, col2, col3 = st.columns([6, 2, 1])
+                
+                with col1:
+                    # Event details
+                    formatted_start = format_time_ampm(event['start_time'])
+                    formatted_end = format_time_ampm(event['end_time'])
+                    
+                    st.markdown(f"""
+                    **{event['type']}** - {event['person']}  
+                    📅 {event['date'].strftime('%A, %B %d, %Y')} | ⏰ {formatted_start} - {formatted_end}  
+                    📝 {event.get('description', 'No description')}  
+                    👥 {event.get('group_identifier', 'Individual')} | 🔧 {'Ignores Rules' if event.get('ignore_scheduling_rules', True) else 'Follows Rules'}
+                    """)
+                
+                with col2:
+                    event_type_color = {
+                        'Meeting': '🟦',
+                        'Time Off': '🟨', 
+                        'Training': '🟩',
+                        'Other': '🟪'
+                    }
+                    st.markdown(f"{event_type_color.get(event['type'], '⚪')} {event['type']}")
+                
+                with col3:
+                    # Delete button for this specific event
+                    delete_key = f"delete_event_{idx}"
+                    if st.button("🗑️", key=delete_key, help=f"Delete {event['type']} event for {event['person']}"):
+                        # Remove from session state
+                        removed_event = remove_event_from_session(idx)
+                        
+                        # Remove from database if team is selected
+                        if st.session_state.current_team_id and removed_event:
+                            try:
+                                success = db_manager.delete_irregular_event(
+                                    st.session_state.current_team_id,
+                                    removed_event['person'],
+                                    removed_event['date'],
+                                    removed_event['start_time'],
+                                    removed_event['end_time']
+                                )
+                                if success:
+                                    st.success(f"✅ Deleted {removed_event['type']} event for {removed_event['person']}")
+                                else:
+                                    st.warning("⚠️ Event removed from display but may not exist in database")
+                            except Exception as e:
+                                st.error(f"❌ Error deleting from database: {str(e)}")
+                        else:
+                            st.success(f"✅ Event removed from display")
+                        
+                        st.rerun()
+                
+                st.markdown("---")
         
         # Event management options
         col1, col2, col3 = st.columns(3)
