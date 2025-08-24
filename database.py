@@ -522,6 +522,34 @@ class DatabaseManager:
         finally:
             session.close()
     
+    def delete_past_irregular_events(self, team_id):
+        """Delete all irregular events that are in the past"""
+        session = self.get_session()
+        try:
+            from datetime import date
+            today = date.today()
+            
+            # Get all past events for the team
+            past_events = session.query(IrregularEvent).join(Employee).filter(
+                Employee.team_id == team_id,
+                IrregularEvent.event_date < today
+            ).all()
+            
+            deleted_count = len(past_events)
+            
+            # Delete all past events
+            for event in past_events:
+                session.delete(event)
+            
+            session.commit()
+            return deleted_count
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
     def load_schedule(self, schedule_id):
         """Load a saved schedule"""
         session = self.get_session()

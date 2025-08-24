@@ -647,8 +647,27 @@ def irregular_events_page():
     st.header("🎯 Irregular Events (Enhanced)")
     st.markdown("Add meetings, time off, and other non-regular schedule items with flexible group selection")
     
+    # Auto-cleanup past events when page loads
+    if st.session_state.current_team_id:
+        # Check if we've already cleaned up in this session
+        if 'past_events_cleaned' not in st.session_state:
+            try:
+                deleted_count = db_manager.delete_past_irregular_events(st.session_state.current_team_id)
+                if deleted_count > 0:
+                    st.success(f"🧹 Automatically cleaned up {deleted_count} past events from database")
+                st.session_state.past_events_cleaned = True
+                
+                # Reload events from database after cleanup
+                if st.session_state.current_team_id:
+                    updated_events = db_manager.load_irregular_events(st.session_state.current_team_id)
+                    if updated_events:
+                        st.session_state.irregular_events = updated_events
+                        
+            except Exception as e:
+                st.error(f"❌ Error during automatic cleanup: {str(e)}")
+    
     # Debug info to confirm new version is loading
-    st.info("✨ New enhanced version loaded - now supports group selection by job type and position!")
+    st.info("✨ Enhanced version with individual delete buttons and auto-cleanup of past events!")
     
     # Selection method for people (outside form to avoid form state issues)
     selection_method = st.selectbox(
@@ -962,7 +981,7 @@ def irregular_events_page():
                 st.markdown("---")
         
         # Event management options
-        col1, col2, col3 = st.columns(3)
+        col1, col2, col3, col4 = st.columns(4)
         
         with col1:
             if st.button("🗑️ Clear All Events"):
@@ -971,11 +990,31 @@ def irregular_events_page():
                 st.rerun()
         
         with col2:
+            # Manual cleanup of past events
+            if st.button("🧹 Clean Past Events"):
+                if st.session_state.current_team_id:
+                    try:
+                        deleted_count = db_manager.delete_past_irregular_events(st.session_state.current_team_id)
+                        if deleted_count > 0:
+                            st.success(f"🧹 Manually cleaned up {deleted_count} past events!")
+                            # Reload events after cleanup
+                            updated_events = db_manager.load_irregular_events(st.session_state.current_team_id)
+                            if updated_events:
+                                st.session_state.irregular_events = updated_events
+                            st.rerun()
+                        else:
+                            st.info("✨ No past events to clean up")
+                    except Exception as e:
+                        st.error(f"❌ Error during cleanup: {str(e)}")
+                else:
+                    st.warning("⚠️ Select a team to clean up database events")
+        
+        with col3:
             # Filter events by type
             event_types = events_df['type'].unique()
             selected_type = st.selectbox("Filter by type:", ["All"] + list(event_types))
             
-        with col3:
+        with col4:
             # Filter events by date
             event_dates = events_df['formatted_date'].unique()
             selected_date = st.selectbox("Filter by date:", ["All"] + list(event_dates))
