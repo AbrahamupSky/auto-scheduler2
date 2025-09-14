@@ -230,7 +230,7 @@ def main():
     
     # Team selection
     st.sidebar.subheader("Team Management")
-    teams = db_manager.get_teams()
+    teams = db_manager.get_teams(st.session_state.user_id)
     
     # Current team selection
     if teams:
@@ -250,7 +250,7 @@ def main():
             
             # Load team data from database
             try:
-                availability_df, shifts_df = db_manager.load_team_data(new_team_id)
+                availability_df, shifts_df = db_manager.load_team_data(new_team_id, st.session_state.user_id)
                 if availability_df is not None and shifts_df is not None:
                     st.session_state.availability_data = availability_df
                     st.session_state.shifts_data = shifts_df
@@ -259,7 +259,7 @@ def main():
                     st.session_state.shifts_filename = f"{selected_team}_shifts (from database)"
                     
                     # Load irregular events
-                    events_list = db_manager.load_irregular_events(new_team_id)
+                    events_list = db_manager.load_irregular_events(new_team_id, st.session_state.user_id)
                     st.session_state.irregular_events = events_list
                     
                     st.sidebar.success(f"✅ Data loaded for {selected_team}")
@@ -568,7 +568,9 @@ def upload_data_page():
                                 team_id = db_manager.save_team_data(
                                     st.session_state.team_name,
                                     st.session_state.availability_data,
-                                    st.session_state.shifts_data
+                                    st.session_state.shifts_data,
+                                    st.session_state.current_team_id,
+                                    st.session_state.user_id
                                 )
                                 st.session_state.current_team_id = team_id
                                 st.session_state.data_saved = True
@@ -1039,7 +1041,7 @@ def irregular_events_page():
                 if st.session_state.current_team_id:
                     try:
                         events_to_save = st.session_state.irregular_events[-events_added:]
-                        db_manager.save_irregular_events(st.session_state.current_team_id, events_to_save)
+                        db_manager.save_irregular_events(st.session_state.current_team_id, events_to_save, st.session_state.user_id)
                         st.success("✅ Events saved to database!")
                     except Exception as e:
                         st.error(f"❌ Error saving events: {str(e)}")
@@ -1663,7 +1665,7 @@ def saved_schedules_page():
             with col1:
                 if st.button("📋 Load Schedule"):
                     try:
-                        loaded_schedule = db_manager.load_schedule(schedule_id)
+                        loaded_schedule = db_manager.load_schedule(schedule_id, st.session_state.user_id)
                         if loaded_schedule is not None:
                             st.session_state.generated_schedule = loaded_schedule
                             st.success("✅ Schedule loaded successfully!")

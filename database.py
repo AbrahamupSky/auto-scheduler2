@@ -92,6 +92,7 @@ class Team(Base):
     # Relationships
     employees = relationship("Employee", back_populates="team")
     schedules = relationship("Schedule", back_populates="team")
+    shifts = relationship("Shift", back_populates="team")
     user_teams = relationship("UserTeam", back_populates="team", passive_deletes=True)
 
 class Employee(Base):
@@ -128,6 +129,7 @@ class Shift(Base):
     __tablename__ = "shifts"
     
     id = Column(Integer, primary_key=True, index=True)
+    team_id = Column(Integer, ForeignKey("teams.id"), nullable=False, index=True)
     name = Column(String)
     day_of_week = Column(String)
     start_time = Column(String)
@@ -138,6 +140,7 @@ class Shift(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     # Relationships
+    team = relationship("Team", back_populates="shifts")
     assignments = relationship("Assignment", back_populates="shift")
 
 class Schedule(Base):
@@ -202,12 +205,20 @@ class DatabaseManager:
         """Get database session"""
         return self.SessionLocal()
     
-    def save_team_data(self, team_name, availability_df, shifts_df, team_id=None):
+    def save_team_data(self, team_name, availability_df, shifts_df, team_id=None, user_id=None):
         """Save team availability and shift data to database"""
         session = self.get_session()
         try:
             # Create or get team
             if team_id:
+                # Check user access to existing team
+                if user_id is not None:
+                    user_team = session.query(UserTeam).filter(
+                        (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+                    ).first()
+                    if not user_team:
+                        raise ValueError(f"Access denied: User does not have permission to modify team {team_id}")
+                
                 # Updating existing team
                 team = session.query(Team).filter(Team.id == team_id).first()
                 if not team:
@@ -217,9 +228,25 @@ class DatabaseManager:
             else:
                 # Creating new team or finding by name
                 team = session.query(Team).filter(Team.name == team_name).first()
-                if not team:
+                if team:
+                    # Team exists - check user access
+                    if user_id is not None:
+                        user_team = session.query(UserTeam).filter(
+                            (UserTeam.user_id == user_id) & (UserTeam.team_id == team.id)
+                        ).first()
+                        if not user_team:
+                            raise ValueError(f"Access denied: Team '{team_name}' exists but user does not have permission to modify it")
+                else:
+                    # Create new team and establish ownership
                     team = Team(name=team_name)
                     session.add(team)
+                    session.flush()  # Get team ID
+                    
+                    # Create ownership for the user
+                    if user_id is not None:
+                        user_team = UserTeam(user_id=user_id, team_id=team.id, role="Owner")
+                        session.add(user_team)
+                    
                     session.commit()
             
             # Clear all existing data for this team to avoid duplicates
@@ -310,11 +337,14 @@ class DatabaseManager:
                                 availability_to_add.append(availability)
                                 session.add(availability)
             
-            # Save shifts
-            session.query(Shift).filter(Shift.active == True).update({Shift.active: False})
+            # Save shifts - scoped to current team only
+            session.query(Shift).filter(
+                (Shift.team_id == team.id) & (Shift.active == True)
+            ).update({Shift.active: False})
             
             for _, row in shifts_df.iterrows():
                 shift = Shift(
+                    team_id=team.id,
                     name=row['Shift'],
                     day_of_week=row['Day'],
                     start_time=str(row['Start_Time']),
@@ -333,10 +363,18 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def save_irregular_events(self, team_id, events_list):
+    def save_irregular_events(self, team_id, events_list, user_id=None):
         """Save irregular events to database"""
         session = self.get_session()
         try:
+            # Check user access to team if user_id provided
+            if user_id is not None:
+                user_team = session.query(UserTeam).filter(
+                    (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+                ).first()
+                if not user_team:
+                    raise ValueError(f"Access denied: User does not have permission to modify team {team_id}")
+            
             for event in events_list:
                 # Find employee
                 employee = session.query(Employee).filter(
@@ -460,10 +498,18 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def load_team_data(self, team_id):
+    def load_team_data(self, team_id, user_id=None):
         """Load team availability and shifts data from database"""
         session = self.get_session()
         try:
+            # Check user access to team if user_id provided
+            if user_id is not None:
+                user_team = session.query(UserTeam).filter(
+                    (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+                ).first()
+                if not user_team:
+                    return None, None  # User doesn't have access to this team
+            
             # Get team
             team = session.query(Team).filter(Team.id == team_id).first()
             if not team:
@@ -507,8 +553,10 @@ class DatabaseManager:
             
             availability_df = pd.DataFrame(availability_data)
             
-            # Get shifts data
-            shifts = session.query(Shift).filter(Shift.active == True).all()
+            # Get shifts data for this team only
+            shifts = session.query(Shift).filter(
+                (Shift.team_id == team_id) & (Shift.active == True)
+            ).all()
             shifts_data = []
             for shift in shifts:
                 shifts_data.append({
@@ -528,10 +576,18 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def load_irregular_events(self, team_id):
+    def load_irregular_events(self, team_id, user_id=None):
         """Load irregular events for a team"""
         session = self.get_session()
         try:
+            # Check user access to team if user_id provided
+            if user_id is not None:
+                user_team = session.query(UserTeam).filter(
+                    (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+                ).first()
+                if not user_team:
+                    return []  # User doesn't have access to this team
+            
             # Get all irregular events for the team
             events = session.query(IrregularEvent).join(Employee).filter(
                 Employee.team_id == team_id
@@ -669,13 +725,21 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def load_schedule(self, schedule_id):
+    def load_schedule(self, schedule_id, user_id=None):
         """Load a saved schedule"""
         session = self.get_session()
         try:
             schedule = session.query(Schedule).filter(Schedule.id == schedule_id).first()
             if not schedule:
                 return None
+            
+            # Check user access to the schedule's team if user_id provided
+            if user_id is not None:
+                user_team = session.query(UserTeam).filter(
+                    (UserTeam.user_id == user_id) & (UserTeam.team_id == schedule.team_id)
+                ).first()
+                if not user_team:
+                    return None  # User doesn't have access to this team's schedule
             
             assignments = session.query(Assignment).filter(
                 Assignment.schedule_id == schedule_id
@@ -705,11 +769,19 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def get_teams(self):
-        """Get all teams"""
+    def get_teams(self, user_id=None):
+        """Get teams accessible to a user"""
         session = self.get_session()
         try:
-            teams = session.query(Team).all()
+            if user_id is None:
+                # Return all teams (for admin/system use)
+                teams = session.query(Team).all()
+            else:
+                # Return only teams the user has access to
+                teams = session.query(Team).join(UserTeam).filter(
+                    UserTeam.user_id == user_id
+                ).all()
+            
             return [{'id': team.id, 'name': team.name} for team in teams]
         finally:
             session.close()
