@@ -1,10 +1,13 @@
 import os
 import pandas as pd
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, Text, Boolean, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Text, Boolean, ForeignKey, UniqueConstraint
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
 import json
+import hashlib
+import secrets
+import hmac
 
 # Database configuration
 DATABASE_URL = os.getenv('DATABASE_URL')
@@ -14,6 +17,55 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 # Database Models
+class User(Base):
+    __tablename__ = "users"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, index=True)
+    email = Column(String, unique=True, index=True)
+    password_hash = Column(String)
+    salt = Column(String)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login = Column(DateTime, nullable=True)
+    
+    # Relationships
+    user_teams = relationship("UserTeam", back_populates="user", passive_deletes=True)
+    
+    def set_password(self, password):
+        """Hash and set password with salt"""
+        self.salt = secrets.token_hex(32)
+        self.password_hash = hashlib.pbkdf2_hmac('sha256', 
+                                               password.encode('utf-8'), 
+                                               self.salt.encode('utf-8'), 
+                                               100000).hex()
+    
+    def check_password(self, password):
+        """Verify password against hash using constant-time comparison"""
+        if not self.salt or not self.password_hash:
+            return False
+        computed_hash = hashlib.pbkdf2_hmac('sha256',
+                                          password.encode('utf-8'),
+                                          self.salt.encode('utf-8'),
+                                          100000).hex()
+        return hmac.compare_digest(self.password_hash, computed_hash)
+
+class UserTeam(Base):
+    __tablename__ = "user_teams"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String, default="Member")  # Owner, Admin, Member
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Ensure each user can only belong to a team once
+    __table_args__ = (UniqueConstraint('user_id', 'team_id', name='unique_user_team'),)
+    
+    # Relationships
+    user = relationship("User", back_populates="user_teams")
+    team = relationship("Team", back_populates="user_teams")
+
 class Team(Base):
     __tablename__ = "teams"
     
@@ -24,6 +76,7 @@ class Team(Base):
     # Relationships
     employees = relationship("Employee", back_populates="team")
     schedules = relationship("Schedule", back_populates="team")
+    user_teams = relationship("UserTeam", back_populates="team", passive_deletes=True)
 
 class Employee(Base):
     __tablename__ = "employees"
