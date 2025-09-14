@@ -3,7 +3,7 @@ import pandas as pd
 from sqlalchemy import create_engine, Column, Integer, String, DateTime, Text, Boolean, ForeignKey, UniqueConstraint
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import hashlib
 import secrets
@@ -65,6 +65,22 @@ class UserTeam(Base):
     # Relationships
     user = relationship("User", back_populates="user_teams")
     team = relationship("Team", back_populates="user_teams")
+
+class Session(Base):
+    __tablename__ = "sessions"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime)
+    last_used_at = Column(DateTime, default=datetime.utcnow)
+    revoked_at = Column(DateTime, nullable=True)
+    user_agent = Column(String, nullable=True)
+    ip_address = Column(String, nullable=True)
+    
+    # Relationships
+    user = relationship("User")
 
 class Team(Base):
     __tablename__ = "teams"
@@ -825,5 +841,376 @@ class DatabaseManager:
         except ValueError:
             return '00:00'
 
-# Initialize database
+class AuthManager:
+    """Handles user authentication and authorization"""
+    
+    def __init__(self):
+        pass  # No persistent session - create per operation
+    
+    def signup(self, username, email, password):
+        """Create a new user account"""
+        session = SessionLocal()
+        try:
+            # Normalize inputs
+            username = username.lower().strip()
+            email = email.lower().strip()
+            
+            # Check if username or email already exists
+            existing_user = session.query(User).filter(
+                (User.username == username) | (User.email == email)
+            ).first()
+            
+            if existing_user:
+                # Generic error to prevent user enumeration
+                return {"success": False, "error": "Account with this username or email already exists"}
+            
+            # Create new user
+            new_user = User(username=username, email=email)
+            new_user.set_password(password)
+            
+            session.add(new_user)
+            session.commit()
+            
+            return {"success": True, "user_id": new_user.id, "message": "Account created successfully"}
+            
+        except Exception as e:
+            session.rollback()
+            # Generic error message to avoid leaking internals
+            return {"success": False, "error": "Failed to create account. Please try again."}
+        finally:
+            session.close()
+    
+    def login(self, username_or_email, password):
+        """Authenticate user login"""
+        session = SessionLocal()
+        try:
+            # Normalize input
+            username_or_email = username_or_email.lower().strip()
+            
+            # Find user by username or email
+            user = session.query(User).filter(
+                ((User.username == username_or_email) | (User.email == username_or_email)) &
+                (User.is_active == True)
+            ).first()
+            
+            if not user or not user.check_password(password):
+                return {"success": False, "error": "Invalid username/email or password"}
+            
+            # Update last login
+            user.last_login = datetime.utcnow()
+            session.commit()
+            
+            # Create session token
+            user_id = user.id
+            username = user.username
+            email = user.email
+            session.close()  # Close current session before creating auth session
+            
+            # Create authentication session
+            auth_manager = AuthManager()
+            session_result = auth_manager.create_session(user_id)
+            
+            if session_result["success"]:
+                return {
+                    "success": True, 
+                    "user_id": user_id,
+                    "username": username,
+                    "email": email,
+                    "token": session_result["token"],
+                    "expires_at": session_result["expires_at"],
+                    "message": "Login successful"
+                }
+            else:
+                return {"success": False, "error": "Login succeeded but session creation failed"}
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Login failed. Please try again."}
+        finally:
+            session.close()
+    
+    def create_session(self, user_id, user_agent=None, ip_address=None):
+        """Create a new authentication session with token"""
+        session = SessionLocal()
+        try:
+            # Generate secure random token
+            token = secrets.token_urlsafe(32)  # 256-bit token
+            token_hash = hashlib.sha256(token.encode()).hexdigest()
+            
+            # Set expiry (7 days from now)
+            expires_at = datetime.utcnow() + timedelta(days=7)
+            
+            # Create session record
+            new_session = Session(
+                user_id=user_id,
+                token_hash=token_hash,
+                expires_at=expires_at,
+                user_agent=user_agent,
+                ip_address=ip_address
+            )
+            
+            session.add(new_session)
+            session.commit()
+            
+            return {"success": True, "token": token, "expires_at": expires_at}
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Failed to create session"}
+        finally:
+            session.close()
+    
+    def validate_session(self, token):
+        """Validate session token and return user info"""
+        session = SessionLocal()
+        try:
+            token_hash = hashlib.sha256(token.encode()).hexdigest()
+            
+            # Find active session
+            user_session = session.query(Session, User).join(User).filter(
+                (Session.token_hash == token_hash) &
+                (Session.expires_at > datetime.utcnow()) &
+                (Session.revoked_at == None) &
+                (User.is_active == True)
+            ).first()
+            
+            if not user_session:
+                return {"success": False, "error": "Invalid or expired session"}
+            
+            session_obj, user = user_session
+            
+            # Update last used time
+            session_obj.last_used_at = datetime.utcnow()
+            session.commit()
+            
+            return {
+                "success": True,
+                "user_id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "session_id": session_obj.id
+            }
+            
+        except Exception as e:
+            return {"success": False, "error": "Session validation failed"}
+        finally:
+            session.close()
+    
+    def logout(self, token):
+        """Revoke a specific session token"""
+        session = SessionLocal()
+        try:
+            token_hash = hashlib.sha256(token.encode()).hexdigest()
+            
+            user_session = session.query(Session).filter(
+                Session.token_hash == token_hash
+            ).first()
+            
+            if user_session:
+                user_session.revoked_at = datetime.utcnow()
+                session.commit()
+                return {"success": True, "message": "Logged out successfully"}
+            else:
+                return {"success": False, "error": "Session not found"}
+                
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Logout failed"}
+        finally:
+            session.close()
+    
+    def logout_all(self, user_id):
+        """Revoke all sessions for a user"""
+        session = SessionLocal()
+        try:
+            session.query(Session).filter(
+                (Session.user_id == user_id) &
+                (Session.revoked_at == None)
+            ).update({"revoked_at": datetime.utcnow()})
+            
+            session.commit()
+            return {"success": True, "message": "All sessions logged out"}
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Failed to logout all sessions"}
+        finally:
+            session.close()
+    
+    def cleanup_expired_sessions(self):
+        """Remove expired and revoked sessions"""
+        session = SessionLocal()
+        try:
+            # Delete sessions that are expired or revoked more than 30 days ago
+            cutoff_date = datetime.utcnow() - timedelta(days=30)
+            
+            session.query(Session).filter(
+                (Session.expires_at < datetime.utcnow()) |
+                (Session.revoked_at < cutoff_date)
+            ).delete()
+            
+            session.commit()
+            return {"success": True, "message": "Expired sessions cleaned up"}
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Failed to cleanup sessions"}
+        finally:
+            session.close()
+    
+    def get_user_teams(self, user_id):
+        """Get all teams a user belongs to"""
+        session = SessionLocal()
+        try:
+            user_teams = session.query(UserTeam, Team).join(Team).filter(
+                UserTeam.user_id == user_id
+            ).all()
+            
+            teams = []
+            for user_team, team in user_teams:
+                teams.append({
+                    "id": team.id,
+                    "name": team.name,
+                    "role": user_team.role,
+                    "created_at": team.created_at
+                })
+            
+            return {"success": True, "teams": teams}
+            
+        except Exception as e:
+            return {"success": False, "error": "Failed to get teams. Please try again."}
+        finally:
+            session.close()
+    
+    def create_team_for_user(self, user_id, team_name):
+        """Create a new team and make the user an owner"""
+        session = SessionLocal()
+        try:
+            # Normalize team name
+            team_name = team_name.strip()
+            
+            # Check if team name already exists
+            existing_team = session.query(Team).filter(Team.name == team_name).first()
+            if existing_team:
+                return {"success": False, "error": "Team name already exists"}
+            
+            # Create new team
+            new_team = Team(name=team_name)
+            session.add(new_team)
+            session.flush()  # Get the team ID
+            
+            # Add user as owner
+            user_team = UserTeam(user_id=user_id, team_id=new_team.id, role="Owner")
+            session.add(user_team)
+            
+            session.commit()
+            
+            return {
+                "success": True, 
+                "team_id": new_team.id,
+                "message": f"Team '{team_name}' created successfully"
+            }
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Failed to create team. Please try again."}
+        finally:
+            session.close()
+    
+    def join_team(self, user_id, team_id, role="Member"):
+        """Add user to an existing team"""
+        session = SessionLocal()
+        try:
+            # Check if user is already in the team
+            existing_membership = session.query(UserTeam).filter(
+                (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+            ).first()
+            
+            if existing_membership:
+                return {"success": False, "error": "User is already a member of this team"}
+            
+            # Check if team exists
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                return {"success": False, "error": "Team not found"}
+            
+            # Add user to team
+            user_team = UserTeam(user_id=user_id, team_id=team_id, role=role)
+            session.add(user_team)
+            session.commit()
+            
+            return {"success": True, "message": f"Successfully joined team '{team.name}'"}
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": "Failed to join team. Please try again."}
+        finally:
+            session.close()
+    
+    def can_access_team(self, user_id, team_id):
+        """Check if user has access to a specific team"""
+        session = SessionLocal()
+        try:
+            user_team = session.query(UserTeam).filter(
+                (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+            ).first()
+            
+            return user_team is not None
+            
+        except Exception:
+            return False
+        finally:
+            session.close()
+    
+    def get_user_role_in_team(self, user_id, team_id):
+        """Get user's role in a specific team"""
+        session = SessionLocal()
+        try:
+            user_team = session.query(UserTeam).filter(
+                (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+            ).first()
+            
+            return user_team.role if user_team else None
+            
+        except Exception:
+            return None
+        finally:
+            session.close()
+    
+    def is_team_owner(self, user_id, team_id):
+        """Check if user is owner of a team"""
+        role = self.get_user_role_in_team(user_id, team_id)
+        return role == "Owner"
+    
+    def get_user_by_id(self, user_id):
+        """Get user information by ID"""
+        session = SessionLocal()
+        try:
+            user = session.query(User).filter(User.id == user_id).first()
+            if user:
+                return {
+                    "success": True,
+                    "user": {
+                        "id": user.id,
+                        "username": user.username,
+                        "email": user.email,
+                        "is_active": user.is_active,
+                        "created_at": user.created_at,
+                        "last_login": user.last_login
+                    }
+                }
+            else:
+                return {"success": False, "error": "User not found"}
+                
+        except Exception as e:
+            return {"success": False, "error": "Failed to get user. Please try again."}
+        finally:
+            session.close()
+    
+    def close(self):
+        """Close database session (no-op since no persistent session)"""
+        pass
+
+# Initialize database and authentication
 db_manager = DatabaseManager()
+auth_manager = AuthManager()
