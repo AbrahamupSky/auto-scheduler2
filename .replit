@@ -33,5 +33,13 @@ waitForPort = 5000
 localPort = 5000
 externalPort = 80
 
+[[ports]]
+localPort = 44263
+externalPort = 3001
+
+[[ports]]
+localPort = 44905
+externalPort = 3000
+
 [agent]
 integrations = ["flask_supabase==1.0.0"]

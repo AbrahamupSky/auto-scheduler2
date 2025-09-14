@@ -279,7 +279,7 @@ def main():
         with col1:
             if st.button("🗑️ Delete Team", key="delete_team"):
                 try:
-                    db_manager.delete_team(new_team_id)
+                    db_manager.delete_team(new_team_id, st.session_state.user_id)
                     st.sidebar.success("Team deleted successfully!")
                     st.session_state.current_team_id = None
                     st.session_state.team_name = None
@@ -301,7 +301,7 @@ def main():
     if st.sidebar.button("➕ Create Team", key="create_team"):
         if new_team_name.strip():
             try:
-                team_id = db_manager.create_team(new_team_name.strip())
+                team_id = db_manager.create_team(new_team_name.strip(), st.session_state.user_id)
                 st.session_state.current_team_id = team_id
                 st.session_state.team_name = new_team_name.strip()
                 st.session_state.availability_data = None
@@ -374,7 +374,7 @@ def upload_data_page():
         with col2:
             if st.button("🔄 Reload from Database", help="Reload team data from database, discarding any unsaved changes"):
                 try:
-                    availability_df, shifts_df = db_manager.load_team_data(st.session_state.current_team_id)
+                    availability_df, shifts_df = db_manager.load_team_data(st.session_state.current_team_id, st.session_state.user_id)
                     if availability_df is not None and shifts_df is not None:
                         st.session_state.availability_data = availability_df
                         st.session_state.shifts_data = shifts_df
@@ -382,7 +382,7 @@ def upload_data_page():
                         st.session_state.shifts_filename = f"{st.session_state.team_name}_shifts (from database)"
                         
                         # Load irregular events
-                        events_list = db_manager.load_irregular_events(st.session_state.current_team_id)
+                        events_list = db_manager.load_irregular_events(st.session_state.current_team_id, st.session_state.user_id)
                         st.session_state.irregular_events = events_list
                         
                         st.success("✅ Team data reloaded from database!")
@@ -429,7 +429,7 @@ def upload_data_page():
                 if st.button("🔥 Delete Forever", type="primary"):
                     try:
                         team_name = st.session_state.team_name  # Store before deletion
-                        db_manager.delete_team(st.session_state.current_team_id)
+                        db_manager.delete_team(st.session_state.current_team_id, st.session_state.user_id)
                         
                         # Reset all session state
                         st.session_state.current_team_id = None
@@ -773,7 +773,7 @@ def upload_data_page():
             with col2:
                 if st.button("📥 Reload from Database", help="Reload the saved data from database, discarding any newly uploaded files"):
                     try:
-                        availability_data, shifts_data = db_manager.load_team_data(st.session_state.current_team_id)
+                        availability_data, shifts_data = db_manager.load_team_data(st.session_state.current_team_id, st.session_state.user_id)
                         if availability_data is not None and shifts_data is not None:
                             st.session_state.availability_data = availability_data
                             st.session_state.shifts_data = shifts_data
@@ -808,7 +808,7 @@ def irregular_events_page():
                         st.info("✨ Database is clean - no past events to remove")
                     
                     # Reload events from database after cleanup
-                    updated_events = db_manager.load_irregular_events(st.session_state.current_team_id)
+                    updated_events = db_manager.load_irregular_events(st.session_state.current_team_id, st.session_state.user_id)
                     if updated_events is not None:
                         st.session_state.irregular_events = updated_events
                 else:

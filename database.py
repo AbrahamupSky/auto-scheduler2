@@ -11,7 +11,7 @@ import hmac
 
 # Database configuration
 DATABASE_URL = os.getenv('DATABASE_URL')
-# Add SSL configuration for PostgreSQL connection
+# Configure for Replit PostgreSQL environment  
 engine = create_engine(DATABASE_URL, connect_args={"sslmode": "require"})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
@@ -207,17 +207,19 @@ class DatabaseManager:
     
     def save_team_data(self, team_name, availability_df, shifts_df, team_id=None, user_id=None):
         """Save team availability and shift data to database"""
+        if user_id is None:
+            raise ValueError("User ID is required for team data operations")
+            
         session = self.get_session()
         try:
             # Create or get team
             if team_id:
                 # Check user access to existing team
-                if user_id is not None:
-                    user_team = session.query(UserTeam).filter(
-                        (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
-                    ).first()
-                    if not user_team:
-                        raise ValueError(f"Access denied: User does not have permission to modify team {team_id}")
+                user_team = session.query(UserTeam).filter(
+                    (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+                ).first()
+                if not user_team:
+                    raise ValueError(f"Access denied: User does not have permission to modify team {team_id}")
                 
                 # Updating existing team
                 team = session.query(Team).filter(Team.id == team_id).first()
@@ -230,12 +232,11 @@ class DatabaseManager:
                 team = session.query(Team).filter(Team.name == team_name).first()
                 if team:
                     # Team exists - check user access
-                    if user_id is not None:
-                        user_team = session.query(UserTeam).filter(
-                            (UserTeam.user_id == user_id) & (UserTeam.team_id == team.id)
-                        ).first()
-                        if not user_team:
-                            raise ValueError(f"Access denied: Team '{team_name}' exists but user does not have permission to modify it")
+                    user_team = session.query(UserTeam).filter(
+                        (UserTeam.user_id == user_id) & (UserTeam.team_id == team.id)
+                    ).first()
+                    if not user_team:
+                        raise ValueError(f"Access denied: Team '{team_name}' exists but user does not have permission to modify it")
                 else:
                     # Create new team and establish ownership
                     team = Team(name=team_name)
@@ -243,9 +244,8 @@ class DatabaseManager:
                     session.flush()  # Get team ID
                     
                     # Create ownership for the user
-                    if user_id is not None:
-                        user_team = UserTeam(user_id=user_id, team_id=team.id, role="Owner")
-                        session.add(user_team)
+                    user_team = UserTeam(user_id=user_id, team_id=team.id, role="Owner")
+                    session.add(user_team)
                     
                     session.commit()
             
@@ -365,15 +365,17 @@ class DatabaseManager:
     
     def save_irregular_events(self, team_id, events_list, user_id=None):
         """Save irregular events to database"""
+        if user_id is None:
+            raise ValueError("User ID is required for team irregular events operations")
+            
         session = self.get_session()
         try:
-            # Check user access to team if user_id provided
-            if user_id is not None:
-                user_team = session.query(UserTeam).filter(
-                    (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
-                ).first()
-                if not user_team:
-                    raise ValueError(f"Access denied: User does not have permission to modify team {team_id}")
+            # Check user access to team
+            user_team = session.query(UserTeam).filter(
+                (UserTeam.user_id == user_id) & (UserTeam.team_id == team_id)
+            ).first()
+            if not user_team:
+                raise ValueError(f"Access denied: User does not have permission to modify team {team_id}")
             
             for event in events_list:
                 # Find employee
@@ -786,18 +788,34 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def create_team(self, team_name):
-        """Create a new team"""
+    def create_team(self, team_name, user_id):
+        """Create a new team with proper authorization"""
+        if user_id is None:
+            raise ValueError("User ID is required for team creation")
+            
         session = self.get_session()
         try:
             # Check if team already exists
             existing_team = session.query(Team).filter(Team.name == team_name).first()
             if existing_team:
-                return existing_team.id
+                # Check if user already has access to this team
+                user_team = session.query(UserTeam).filter(
+                    (UserTeam.user_id == user_id) & (UserTeam.team_id == existing_team.id)
+                ).first()
+                if user_team:
+                    return existing_team.id
+                else:
+                    raise ValueError(f"Team '{team_name}' already exists and you don't have access to it")
             
             # Create new team
             new_team = Team(name=team_name)
             session.add(new_team)
+            session.flush()  # Get team ID
+            
+            # Create ownership record for the creator
+            user_team = UserTeam(user_id=user_id, team_id=new_team.id, role="Owner")
+            session.add(user_team)
+            
             session.commit()
             return new_team.id
             
@@ -807,29 +825,57 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def delete_team(self, team_id):
-        """Delete a team and all associated data"""
+    def delete_team(self, team_id, user_id):
+        """Delete a team and all associated data with proper authorization"""
+        if user_id is None:
+            raise ValueError("User ID is required for team deletion")
+            
         session = self.get_session()
         try:
+            # Check if team exists
             team = session.query(Team).filter(Team.id == team_id).first()
             if not team:
-                return False
+                raise ValueError(f"Team with ID {team_id} not found")
             
-            # Delete all associated data
+            # Check if user has Owner/Admin role for this team
+            user_team = session.query(UserTeam).filter(
+                (UserTeam.user_id == user_id) & 
+                (UserTeam.team_id == team_id) &
+                (UserTeam.role.in_(["Owner", "Admin"]))
+            ).first()
+            
+            if not user_team:
+                raise ValueError("Access denied: Only team owners and admins can delete teams")
+            
+            # Delete all associated data in correct order (foreign key constraints)
+            # Delete assignments first
             session.query(Assignment).filter(Assignment.employee_id.in_(
                 session.query(Employee.id).filter(Employee.team_id == team_id)
             )).delete(synchronize_session=False)
             
+            # Delete irregular events
             session.query(IrregularEvent).filter(IrregularEvent.employee_id.in_(
                 session.query(Employee.id).filter(Employee.team_id == team_id)
             )).delete(synchronize_session=False)
             
+            # Delete availability records
             session.query(Availability).filter(Availability.employee_id.in_(
                 session.query(Employee.id).filter(Employee.team_id == team_id)
             )).delete(synchronize_session=False)
             
+            # Delete shifts
+            session.query(Shift).filter(Shift.team_id == team_id).delete()
+            
+            # Delete schedules
             session.query(Schedule).filter(Schedule.team_id == team_id).delete()
+            
+            # Delete employees
             session.query(Employee).filter(Employee.team_id == team_id).delete()
+            
+            # Delete user-team relationships
+            session.query(UserTeam).filter(UserTeam.team_id == team_id).delete()
+            
+            # Finally delete the team
             session.query(Team).filter(Team.id == team_id).delete()
             
             session.commit()
@@ -941,13 +987,18 @@ class AuthManager:
             new_user.set_password(password)
             
             session.add(new_user)
-            session.commit()
+            session.flush()  # Get the ID
+            session.commit()  # Persist to database
+            
+            # Verify creation
+            print(f"User created successfully: {new_user.username} (ID: {new_user.id})")
             
             return {"success": True, "user_id": new_user.id, "message": "Account created successfully"}
             
         except Exception as e:
             session.rollback()
-            # Generic error message to avoid leaking internals
+            # Log the actual error for debugging
+            print(f"Signup error: {str(e)}")
             return {"success": False, "error": "Failed to create account. Please try again."}
         finally:
             session.close()
@@ -1282,6 +1333,9 @@ class AuthManager:
     def close(self):
         """Close database session (no-op since no persistent session)"""
         pass
+
+# Initialize database tables
+Base.metadata.create_all(bind=engine)
 
 # Initialize database and authentication
 db_manager = DatabaseManager()
