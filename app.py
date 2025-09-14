@@ -6,7 +6,7 @@ import io
 from data_processor import DataProcessor
 from scheduler import TeamScheduler
 from utils import export_to_csv, validate_file_format
-from database import db_manager
+from database import db_manager, auth_manager
 from config import SHIFT_TEMPLATE_DATA, AVAILABILITY_TEMPLATE_DATA, SHIFT_COLUMN_DESCRIPTIONS, AVAILABILITY_COLUMN_DESCRIPTIONS, TIME_FORMAT_EXAMPLES
 from scheduling_rules import SchedulingRules
 
@@ -33,11 +33,135 @@ else:
     # Ensure existing rules are converted to new format
     st.session_state.scheduling_rules._convert_old_rules_format()
 
+# Authentication session state
+if 'authenticated' not in st.session_state:
+    st.session_state.authenticated = False
+if 'user_id' not in st.session_state:
+    st.session_state.user_id = None
+if 'username' not in st.session_state:
+    st.session_state.username = None
+if 'auth_token' not in st.session_state:
+    st.session_state.auth_token = None
+if 'show_signup' not in st.session_state:
+    st.session_state.show_signup = False
+
 # Initialize database
 try:
     db_manager.create_tables()
 except Exception as e:
     st.error(f"Database initialization error: {str(e)}")
+
+def login_form():
+    """Display login form"""
+    st.title("🔐 Login to Team Scheduler")
+    
+    with st.form("login_form"):
+        st.subheader("Welcome Back!")
+        
+        username_or_email = st.text_input("Username or Email", placeholder="Enter your username or email")
+        password = st.text_input("Password", type="password", placeholder="Enter your password")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            login_submitted = st.form_submit_button("🚀 Login", use_container_width=True)
+        
+        with col2:
+            signup_button = st.form_submit_button("📝 Create Account", use_container_width=True)
+        
+        if login_submitted:
+            if username_or_email and password:
+                with st.spinner("Logging in..."):
+                    result = auth_manager.login(username_or_email, password)
+                
+                if result["success"]:
+                    # Store authentication data in session state
+                    st.session_state.authenticated = True
+                    st.session_state.user_id = result["user_id"]
+                    st.session_state.username = result["username"]
+                    st.session_state.auth_token = result["token"]
+                    
+                    st.success(f"Welcome back, {result['username']}!")
+                    st.rerun()
+                else:
+                    st.error(result["error"])
+            else:
+                st.error("Please fill in all fields")
+        
+        if signup_button:
+            st.session_state.show_signup = True
+            st.rerun()
+
+def signup_form():
+    """Display signup form"""
+    st.title("📝 Create Your Account")
+    
+    with st.form("signup_form"):
+        st.subheader("Join Team Scheduler")
+        
+        username = st.text_input("Username", placeholder="Choose a unique username")
+        email = st.text_input("Email", placeholder="your.email@example.com")
+        password = st.text_input("Password", type="password", placeholder="Create a secure password")
+        confirm_password = st.text_input("Confirm Password", type="password", placeholder="Confirm your password")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            signup_submitted = st.form_submit_button("🎉 Create Account", use_container_width=True)
+        
+        with col2:
+            back_to_login = st.form_submit_button("← Back to Login", use_container_width=True)
+        
+        if signup_submitted:
+            if username and email and password and confirm_password:
+                if password == confirm_password:
+                    if len(password) >= 6:
+                        with st.spinner("Creating your account..."):
+                            result = auth_manager.signup(username, email, password)
+                        
+                        if result["success"]:
+                            st.success(f"Account created successfully! Welcome, {username}!")
+                            st.info("You can now login with your new credentials.")
+                            st.session_state.show_signup = False
+                            st.rerun()
+                        else:
+                            st.error(result["error"])
+                    else:
+                        st.error("Password must be at least 6 characters long")
+                else:
+                    st.error("Passwords do not match")
+            else:
+                st.error("Please fill in all fields")
+        
+        if back_to_login:
+            st.session_state.show_signup = False
+            st.rerun()
+
+def logout_user():
+    """Logout current user"""
+    if st.session_state.auth_token:
+        auth_manager.logout(st.session_state.auth_token)
+    
+    # Clear session state
+    st.session_state.authenticated = False
+    st.session_state.user_id = None
+    st.session_state.username = None
+    st.session_state.auth_token = None
+    st.session_state.current_team_id = None
+    st.session_state.team_name = None
+    
+    st.success("You have been logged out successfully!")
+    st.rerun()
+
+def validate_session():
+    """Validate current session token"""
+    if st.session_state.auth_token:
+        result = auth_manager.validate_session(st.session_state.auth_token)
+        if not result["success"]:
+            # Session is invalid, logout user
+            logout_user()
+            return False
+    return st.session_state.authenticated
 
 def parse_time_input(time_str):
     """Parse time input in AM/PM format and return datetime.time object"""
@@ -72,11 +196,29 @@ def main():
         layout="wide"
     )
     
+    # Check authentication first
+    if not validate_session():
+        # Show authentication UI
+        if st.session_state.show_signup:
+            signup_form()
+        else:
+            login_form()
+        return
+    
+    # User is authenticated - show main application
     st.title("📅 Team Scheduling Application")
     st.markdown("---")
     
     # Sidebar for navigation
     st.sidebar.title("Navigation")
+    
+    # User info and logout in sidebar
+    st.sidebar.markdown(f"👤 **{st.session_state.username}**")
+    if st.sidebar.button("🚪 Logout", use_container_width=True):
+        logout_user()
+        return
+    
+    st.sidebar.markdown("---")
     
     # Page selection at the top for better UX
     page = st.sidebar.selectbox(
