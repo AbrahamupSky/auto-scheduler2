@@ -230,27 +230,8 @@ def main():
     
     # Team selection
     st.sidebar.subheader("Team Management")
-    teams = db_manager.get_teams(st.session_state.user_id)
-    orphaned_teams = db_manager.get_teams(st.session_state.user_id, include_orphaned=True)
-    
-    # Check if there are orphaned teams
-    orphaned_count = len(orphaned_teams) - len(teams)
-    if orphaned_count > 0:
-        with st.sidebar.expander(f"🔓 {orphaned_count} Old Team(s) Available to Claim"):
-            st.info("These teams were created before user accounts. Click to claim ownership:")
-            orphaned_only = [t for t in orphaned_teams if t not in teams]
-            for team in orphaned_only:
-                col1, col2 = st.columns([3, 1])
-                with col1:
-                    st.write(f"📁 {team['name']}")
-                with col2:
-                    if st.button("Claim", key=f"claim_{team['id']}"):
-                        result = db_manager.claim_orphaned_team(team['id'], st.session_state.user_id)
-                        if result['success']:
-                            st.success(result['message'])
-                            st.rerun()
-                        else:
-                            st.error(result['error'])
+    # Get all teams including orphaned ones
+    teams = db_manager.get_teams(st.session_state.user_id, include_orphaned=True)
     
     # Current team selection
     if teams:
@@ -267,6 +248,9 @@ def main():
             st.session_state.current_team_id = new_team_id
             st.session_state.team_name = selected_team
             st.session_state.data_saved = False  # Reset save state for new team
+            
+            # First, try to claim the team if it's orphaned (will do nothing if already owned)
+            db_manager.claim_orphaned_team(new_team_id, st.session_state.user_id)
             
             # Load team data from database
             try:
