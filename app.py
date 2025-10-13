@@ -569,8 +569,8 @@ def upload_data_page():
                                     st.session_state.team_name,
                                     st.session_state.availability_data,
                                     st.session_state.shifts_data,
-                                    st.session_state.current_team_id,
-                                    st.session_state.user_id
+                                    team_id=st.session_state.current_team_id,
+                                    user_id=st.session_state.user_id
                                 )
                                 st.session_state.current_team_id = team_id
                                 st.session_state.data_saved = True
@@ -675,7 +675,9 @@ def upload_data_page():
                                     team_id = db_manager.save_team_data(
                                         st.session_state.team_name,
                                         st.session_state.availability_data,
-                                        cleaned_shifts
+                                        cleaned_shifts,
+                                        team_id=st.session_state.current_team_id,
+                                        user_id=st.session_state.user_id
                                     )
                                     st.session_state.current_team_id = team_id
                                     st.session_state.data_saved = True
@@ -762,7 +764,8 @@ def upload_data_page():
                                 st.session_state.team_name,
                                 st.session_state.availability_data,
                                 cleaned_shifts,
-                                team_id=st.session_state.current_team_id  # Pass existing team ID to update
+                                team_id=st.session_state.current_team_id,
+                                user_id=st.session_state.user_id
                             )
                             st.session_state.data_saved = True
                         st.success("✅ Team data updated successfully!")
