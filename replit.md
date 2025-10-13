@@ -22,8 +22,9 @@ Preferred communication style: Simple, everyday language.
 
 ### Database
 - **Database**: PostgreSQL with SQLAlchemy ORM for persistent data storage.
-- **Models**: Teams, Employees, Availability, Shifts, Schedules, Assignments, Irregular Events.
-- **Features**: Persistent storage, team management, schedule history, data relationships.
+- **Models**: Users, UserTeams, Sessions, Teams, Employees, Availability, Shifts, Schedules, Assignments, Irregular Events.
+- **Features**: Persistent storage, team management, schedule history, data relationships, user authentication, team-based access control.
+- **Security**: Encrypted database connections (SSL), salted password hashing (PBKDF2), token-based session management.
 
 ### Data Processing Pipeline
 1. **File Upload**: Supports CSV and Excel.
@@ -38,7 +39,30 @@ Preferred communication style: Simple, everyday language.
 - **Database Integration**: PostgreSQL for persistent storage and multi-team support.
 - **In-app Rule Creation**: Implemented interface for creating and managing custom scheduling rules directly within the application.
 - **Time Parsing Robustness**: Enhanced time parsing to handle malformed entries and various time formats (12-hour AM/PM and 24-hour).
-- **Automated Data Persistence**: Automatic saving of data to the database upon file uploads.
+- **Automated Data Persistence**: Automatic saving of data to the database upon file uploads with proper user authentication.
+- **Authentication System**: Secure user authentication with password hashing, session management, and role-based access control.
+- **Team Ownership**: Team-based data isolation ensures users only access their own teams' data.
+- **Orphaned Team Recovery**: Users can claim teams created before authentication was added to regain access to historical data.
+
+## Authentication & Data Persistence
+
+### User Authentication
+- **Login/Signup**: Secure user registration and authentication system.
+- **Password Security**: Salted PBKDF2-HMAC (SHA-256, 100k iterations) password hashing.
+- **Session Management**: Token-based sessions with 7-day expiry and automatic validation.
+- **Access Control**: Role-based permissions (Owner, Admin, Member) for team operations.
+
+### Data Persistence Workflow
+1. **Login**: Users authenticate and receive a secure session token.
+2. **Team Selection**: Users select or create a team (automatically loads saved data).
+3. **File Upload**: Upload availability and shift files (automatically saved to database).
+4. **Schedule Generation**: Create schedules with all data persisted between sessions.
+5. **Logout**: Session ends, but all data remains saved to user's teams.
+
+### Orphaned Team Recovery
+- Teams created before authentication can be claimed by users.
+- Expandable "Old Teams Available to Claim" section appears when orphaned teams exist.
+- Click "Claim" to take ownership and access historical team data.
 
 ## External Dependencies
 
@@ -49,6 +73,8 @@ Preferred communication style: Simple, everyday language.
 - **datetime**: Date and time handling.
 - **io**: File input/output operations.
 - **SQLAlchemy**: ORM for database interaction.
+- **hashlib**: Secure password hashing.
+- **secrets**: Cryptographically strong random token generation.
 
 ### File Format Support
 - **CSV**: Standard comma-separated values.
