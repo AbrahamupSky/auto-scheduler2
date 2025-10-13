@@ -771,7 +771,7 @@ class DatabaseManager:
         finally:
             session.close()
     
-    def get_teams(self, user_id=None):
+    def get_teams(self, user_id=None, include_orphaned=False):
         """Get teams accessible to a user"""
         session = self.get_session()
         try:
@@ -783,8 +783,43 @@ class DatabaseManager:
                 teams = session.query(Team).join(UserTeam).filter(
                     UserTeam.user_id == user_id
                 ).all()
+                
+                # Optionally include orphaned teams (teams with no owner)
+                if include_orphaned:
+                    orphaned_teams = session.query(Team).outerjoin(UserTeam).filter(
+                        UserTeam.user_id == None
+                    ).all()
+                    # Add orphaned teams with a flag
+                    for team in orphaned_teams:
+                        teams.append(team)
             
             return [{'id': team.id, 'name': team.name} for team in teams]
+        finally:
+            session.close()
+    
+    def claim_orphaned_team(self, team_id, user_id):
+        """Associate an orphaned team with a user"""
+        session = self.get_session()
+        try:
+            # Check if team exists and has no owner
+            team = session.query(Team).filter(Team.id == team_id).first()
+            if not team:
+                return {"success": False, "error": "Team not found"}
+            
+            # Check if team already has an owner
+            existing_owner = session.query(UserTeam).filter(UserTeam.team_id == team_id).first()
+            if existing_owner:
+                return {"success": False, "error": "Team already has an owner"}
+            
+            # Create ownership for the user
+            user_team = UserTeam(user_id=user_id, team_id=team_id, role="Owner")
+            session.add(user_team)
+            session.commit()
+            
+            return {"success": True, "message": f"Team '{team.name}' claimed successfully"}
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": str(e)}
         finally:
             session.close()
     
